@@ -5,6 +5,206 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog],
 and this project adheres to [Semantic Versioning].
 
+
+## [0.12.5](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.12.4...0.12.5) (2026-10-13)
+
+
+### Devices
+
+* **device:** add Lidl GRILLMEISTER cooking thermometer (swtz / iv13iqhf) ([0aa6bff](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/0aa6bff5e534f707a4e4f11e0c4620432d5db507))
+
+## [0.12.4](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.12.3...0.12.4) (2026-10-12)
+
+
+### Devices
+
+* **device:** add Smart Lock C-014S (jtmspro / djrqe0q6) ([b06781d](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/b06781dab90fbdcda623c5c02205b594b0b3a59e))
+* **device:** Add support for blind controller RSH-MC27 ("ousymtkt") ([dbbf9c2](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/dbbf9c2fe501e3dbcaca3e140b4c2a870a95cb90))
+
+
+### Bug Fixes
+
+* **device:** use legacy key derivation for SGS01 plant sensor (gvygg3m8) ([d9662bf](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/d9662bf6027c2fb6d755f8abbf7bbbf028aa85a3))
+
+## [0.12.3](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.12.2...0.12.3) (2026-09-30)
+
+
+### Bug Fixes
+
+* allow clearing the manual security key ([a06223e](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/a06223e4cbb096a15874f6d9f8c08552989cfd94))
+* correct DP mappings and category for SGS01B soil moisture sensor (gpkyrocn) ([7ff2b4b](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/7ff2b4b15f491a1e1c8e3bb302559e29d2c75d25))
+* correct DP mappings and category for SGS01B soil moisture sensor (gpkyrocn) ([7aff4da](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/7aff4dadf04d28196f67db605179b898906ed1eb))
+* report Pulido PLD_P130 lock state from free passage mode after reconnect ([ee399bb](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/ee399bb1f99f8f07c04eca7c5d58ad7df17ca6c3))
+* report Pulido PLD_P130 lock state from free passage mode after reconnect ([7df7f19](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/7df7f197d64985563d061a4a8e0086ca0e6d49f4))
+* restore mknd4lci Fingerbot authentication and key clearing ([40899ae](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/40899aeff5f1bcb63aca26fba4ee59b76e101681))
+* use legacy authentication for mknd4lci Fingerbots ([b57d5b3](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/b57d5b3094f820dd5ecd6bdf2ce22f8e1d9b0573))
+
+## [0.12.2](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.12.1...0.12.2) (2026-09-27)
+
+
+### Devices
+
+* **device:** add Pulido PLD_P130 smart lever lock (0qxp5u7s) ([ccc77b5](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/ccc77b5f9316911ff6c2cd970c0efb136071d33b))
+* **device:** add support for SGS01B soil moisture sensor (gpkyrocn) ([86df820](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/86df820b0cce6665269e083b8892138f4fa15b93))
+* **device:** add support for XZ-JCO01 CO2 detector (wmb2xzj6) ([48659ee](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/48659ee066ffdb612a0873acd10b398bc9275925))
+
+### Bug Fixes
+
+* update translations to match en.json ([cb1e3d2](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/cb1e3d26ece697b4ae754481d8ab5ea31614d1b3))
+## [0.12.1](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.12.0...0.12.1) (2026-09-18)
+
+
+### Bug Fixes
+
+* qcrilcpr needs FD50 payload framing with legacy (v1) key derivation ([83690ee](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/83690eec8864a8351cacd6b162f7c6767f40e60f))
+* qcrilcpr needs FD50 payload framing with legacy (v1) key derivation ([aa726dd](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/aa726dd9b9bdaf7bdd8412088b0b97904b2276e3))
+
+## [0.12.0](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.11.2...0.12.0) (2026-09-08)
+
+
+### Devices
+
+* **device:** add support for CTL20H_8018 SmartLock (qcrilcpr) ([#305](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/305)) ([695bd93](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/695bd93db60ec562ce9bdbdc6ce45e1971cef4a8))
+* **device:** add support for EL605A Knob Lock (jtmspro/2hmqh0ty), index reversed mac addresses ([bd44a70](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/bd44a7011cf5fe13bae1bbddf69718dbff75a4fd))
+
+
+### Bug Fixes
+
+* reload the entry when only the idle disconnect delay changed ([d50272a](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/d50272a82ad96f30235adf43fcced689788d3c97))
+
+
+### Features
+
+* **cloud:** retrieve protocol-v2 credentials from mobile API ([2a4db13](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/2a4db130d84087bb53a1a088d1f73c3893f57b8c))
+* **cloud:** retrieve protocol-v2 credentials from mobile API ([103f321](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/103f321f0301d9f8b0a0fb7faefa4a57dc5cfd91))
+* optional on-demand BLE connection mode ([75e84d3](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/75e84d33ef0da850d19da205467ea39600d14b17))
+* optional on-demand BLE connection mode ([d68b47d](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/d68b47da9f72dcf13db270303158f284d909ba78))
+
+## [0.11.2](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.11.1...0.11.2) (2026-09-01)
+
+
+### Bug Fixes
+
+* **diagnostics:** default keep_connection fallback to True ([#307](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/307)) ([df061bc](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/df061bc13d883d0278da2ba060a76b18051048f5))
+* skip cloud login and cache build for manual entries ([#309](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/309)) ([937c178](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/937c1789daaccac886f6050a321cf5b509c2f434))
+
+## [0.11.1](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.11.0...0.11.1) (2026-09-01)
+
+
+### Bug Fixes
+
+* update CONCENTRATION_PARTS_PER_MILLION to support UnitOfRatio ([#303](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/303)) ([5cb0f7c](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/5cb0f7cd94b28be0ebeaf97f25fd7b18c1e9a5cb))
+
+## [0.11.0](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.10.1...0.11.0) (2026-08-28)
+
+
+### Features
+
+* Improve exponential backoff reconnect logic (via @SittingDuck) ([#293](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/293)) ([064d45b](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/064d45bc3d882a5393cdf442a20ea5977a9f1cf4))
+* manual credentials entry in config and options flow ([4766753](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/476675320ee163cbbc42d5d9b02401279b5124a7))
+
+## [0.10.1](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.10.0...0.10.1) (2026-08-24)
+
+
+### Bug Fixes
+
+* customize release-please config for authors and device section ([eceda4d](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/eceda4d9c4827f664e2231a8077f9330d6acebbe))
+* Do not let unload block forever on the connection lock ([0cd64de](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/0cd64de2112b0209eb2922f707f066452a5b7f31))
+* Retry the initial update instead of losing it in an unwatched task ([bc8e56b](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/bc8e56bcddbe95bc314337e50e2e4d28063b2886))
+
+## [0.10.0](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.9.0...0.10.0) (2026-08-23)
+
+
+### Features
+
+* add Lawn Mower platform, Parkside PAMRC 250 A1 robot mower (gcj/9hdajpiw) ([667038a](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/667038ae47e217b289495c17ddf56cd5a137e3c1))
+* add Parkside mower buttons, sensors and switches ([890d6d4](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/890d6d40b4843a2d94ac8873b4dad46570939fc8))
+* add Parkside PAMRC 250 A1 robot mower (gcj/9hdajpiw) ([8162184](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/8162184e39a8940c15bc93c97b8ec6ec94367b05))
+* add remaining Parkside mower schedule, zone and mode entities ([d9d6790](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/d9d6790c5fe0253fb02a756a28715a0e28b126ff))
+* decode the raw Parkside mower logs, schedules and zones ([6495107](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/64951072fc7434ccbff9cd6d6464141d6d71dbe5))
+* enhance diagnostics support ([accf9b0](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/accf9b001d861c4fe43455878ca181bcfa0d4173))
+* enhance diagnostics support (via @SittingDuck52) ([01911f8](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/01911f814cdb8c86c4aa6e101efe1e9fd0fffb18))
+
+
+### Bug Fixes
+
+* cancel the running job before docking the Parkside mower ([38deade](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/38deadeba9278740c491ddc875c39663a2fe4c81))
+* clear the Parkside mower warning and add the cover sensor ([de37c5b](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/de37c5ba62b6c78de72d094316aebebbfa85fd1d))
+* Conflicting colormodes for pmmalpkw ([c508884](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/c508884ab626ab0ad6771a98dc4f07fb0307adf4))
+* drop the Parkside mower warning and problem heuristics ([b4cbcc0](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/b4cbcc0a52a712f8f6cc3d7d0aaf6a1128ef45a4))
+* drop the unsupported Parkside mower detailed error log ([5260739](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/5260739409b720cf72e3c99eef7fbabd72b84d6a))
+* drop the unsupported Parkside mower work schedule ([794a3fa](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/794a3fa68603b0299acbedaadaa96cd6cf3a5337))
+* expose the Parkside mower running time as a number ([9722d65](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/9722d65ad895568d9a83804dc1e6de11037bdf5b))
+* split the Parkside mower rain delay into two controls ([ad8c3ad](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/ad8c3adbf1ae02d96cc4dc5cab0329c5d62f613b))
+* update translations for target languages to match en.json ([330de88](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/330de88fa24585622fd3ba74302af9080ede34c0))
+* update translations for target languages to match en.json ([273934c](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/273934c1e72f75cbd0c0d34b5f921dcdb18d7ee3))
+
+## [0.9.0](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.8.3...0.9.0) (2026-08-15)
+
+
+### Features
+
+* add support for Parkside 4Ah and 12Ah batteries ([5028b1f](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/5028b1f177ab9fad07480ac2b80f02cdfadd3b6c))
+
+## [0.8.3](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.8.2...0.8.3) (2026-08-14)
+
+
+### Bug Fixes
+
+* add support for Example Product Securosmart lock (uyf1ewof) on m… ([cd56792](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/cd567924aff50a22f2c847085dafae3062829755))
+* add support for Example Product Securosmart lock (uyf1ewof) on ms category ([6545eeb](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/6545eebbd94cc05baa710d3866ee6b9a742856c8))
+* correct category for window cleaner robot (cxjmb → ccjqr) ([efc681f](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/efc681f32c0f18f90126eec7f221542c7db6c82d))
+* correct category for window cleaner robot (cxjmb → ccjqr) ([bbcc961](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/bbcc961069208d46b7bc1a621b1a88ec2abaa713))
+
+## [0.8.2](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.8.1...0.8.2) (2026-08-11)
+
+
+### Bug Fixes
+
+* add raw bluetooth unlock support for LA-01 (oyqux5vv) ([047db1e](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/047db1e1cbc750882332817167f8d6d1bb9facca))
+* add raw bluetooth unlock support for LA-01 (oyqux5vv) ([#279](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/279)) ([fd0e9b9](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/fd0e9b98f61a1d0a4e6d1544566879119075891d))
+* add support for Example Product Securosmart lock (uyf1ewof) ([7011781](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/701178136027e5845a1f8cfd6d04d6bc369daf95))
+* **device:** Add MoistenLand Water Timer (8t5hebn0) mapping ([#273](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/273)) ([72ff9ba](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/72ff9ba26d0128c38cd4aefb224af24c0b096b1a))
+* **device:** add support for Product Securosmart lock (uyf1ewof) ([2496f94](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/2496f94bf31f7cbdb7067b3c55a82e95fc07abcd))
+* **device:** map Fingerbot Plus 6jcvqwh0 in the kg category ([#276](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/276)) ([aa7491b](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/aa7491b4c7253b058da20fc44c5c915c329a7c73))
+* **protocol:** release a connection that dropped unexpectedly ([228485d](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/228485d39ff98940b96d39920d3516fb9b853a3d))
+
+## [0.8.1](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.8.0...0.8.1) (2026-08-03)
+
+
+### Bug Fixes
+
+* add support for wkf climate category and llflaywg TRV ([da77c6b](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/da77c6b1bfb3c4845b486415834ed1e0aace7b51))
+* add support for wkf climate category and llflaywg TRV ([#261](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/261)) ([c456c54](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/c456c54d384a7e8ecfb0c47fcf1521acf284519b))
+* **device:** Add support for BSTUOKEY Invisible Lock ([#234](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/234)) ([c016d3e](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/c016d3e100209e8c589c6079b9971337f46c969d))
+* **device:** Add support for Dituo DT-T2190A Aroma Diffuser ([#260](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/260)) ([dc419b9](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/dc419b95f75e9c00c4642dd4e996a9fb575e5478))
+* **device:** Add support for LED BULB B509Z2 ([#263](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/263)) ([62a37dd](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/62a37dded59009e3613417d65922ce48f8e6bc0c))
+* **device:** Add support for Unistyle WT-04W Water Timer (ojrvmfkk) ([#232](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/232)) ([9f404f5](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/9f404f5aff8e0f720529366a6c938256583651ee))
+* Remove doubled translations ([868a94a](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/868a94a2d112b325d511747306b56fefee31ec02))
+* Remove doubled translations ([364f10a](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/364f10a443a143b464f74b6f782d016962f85505))
+* **select:** Expose YZD02B weather delays ([b053d4e](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/b053d4e81ed0d6879423087c51d1d24143f7b6ea))
+* **sensor:** Expose YZD02B zone work states ([566d5cd](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/566d5cd30107209cd9afc0229bb0f9589f61094a))
+* update wgv4haro lock and unlock mapping ([#272](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/272)) ([a7c00d3](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/a7c00d38f7742e8e0ddb21a7e23f0779756506d8))
+
+## [0.8.0](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.7.2...0.8.0) (2026-08-02)
+
+
+### Features
+
+* add dynamic GATT characteristics selection for Tuya BLE devices ([#249](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/249)) via @Shirkamdev ([706b02c](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/706b02c43005207259fb22b88928a37289fac231))
+* add support for HCT-611 Water Timer (tqzkwarw) ([#247](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/247)) ([e6f4815](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/e6f481558f7bb0e97ce068b47ccc5dab72ac5233))
+* **device:** Support YZD02B irrigation timer ([aae29cf](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/aae29cf00a26ea2857c3631a687ce5445758a25b))
+* **protocol:** Add Tuya BLE v4 datapoint transport ([ad9d694](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/ad9d6945adba0e7fa09776ef27805e701dcc438d))
+* **protocol:** Add Tuya BLE v4 datapoint transport ([#254](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/254)) ([13948ad](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/13948ad916d85c1a2faf5e1fc6fde73e93ec0587))
+* **security:** Support Tuya BLE SecKey authentication ([c55aa6b](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/c55aa6bb64975af1250209257c9cb03e1dd81a8e))
+* **security:** Support Tuya BLE SecKey authentication ([f0bd8f5](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/f0bd8f5718ba52670cab0fe919931f6798db31bb))
+
+
+### Bug Fixes
+
+* **device:** add Guard Dog Security BS_PLD01 smart lock support (fix [#251](https://github.com/ha-tuya-ble/ha_tuya_ble/issues/251)) ([1833e2e](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/1833e2e5be48998e1c208581cd6e942123baaf57))
+* **device:** Support YZD02B irrigation timer ([3feb418](https://github.com/ha-tuya-ble/ha_tuya_ble/commit/3feb418e62c24d329579646a56ad665ff1519196))
+
 ## [0.7.2](https://github.com/ha-tuya-ble/ha_tuya_ble/compare/0.7.1...0.7.2) (2026-07-20)
 
 

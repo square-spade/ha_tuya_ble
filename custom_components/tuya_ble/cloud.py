@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 from typing import Any, Iterable
 
@@ -17,6 +17,9 @@ from homeassistant.const import (
 )
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from tuya_mobile import TuyaMobileApiError, TuyaPasswordClient
 
 from tuya_iot import (
     TuyaOpenAPI,
@@ -32,12 +35,15 @@ from .const import (
     TUYA_DOMAIN,
     CONF_ACCESS_ID,
     CONF_ACCESS_SECRET,
+    CONF_BLE_UNLOCK_CHECK,
     CONF_APP_TYPE,
     CONF_AUTH_TYPE,
     CONF_ENDPOINT,
     CONF_PRODUCT_MODEL,
     CONF_UUID,
     CONF_LOCAL_KEY,
+    CONF_MOBILE_APP,
+    CONF_SEC_KEY,
     CONF_CATEGORY,
     CONF_PRODUCT_ID,
     CONF_DEVICE_NAME,
@@ -48,12 +54,33 @@ from .const import (
     TUYA_API_DEVICES_URL,
     TUYA_API_FACTORY_INFO_URL,
     TUYA_API_DEVICE_SPECIFICATION,
+    TUYA_API_DEVICE_STATUS,
     TUYA_FACTORY_INFO_MAC,
     TUYA_RESPONSE_RESULT,
     TUYA_RESPONSE_SUCCESS,
 )
+from .mobile import get_mobile_endpoint
+from .tuya_ble.security import decode_timestamped_ble_unlock_check
 
 _LOGGER = logging.getLogger(__name__)
+
+
+BLE_UNLOCK_CHECK_STATUS_PRODUCT_IDS = frozenset({"dappsdq4", "tkbdvrzr", "y2yaegze"})
+
+
+def extract_ble_unlock_check(status_values: Any) -> str | None:
+    """Extract the validated lock secret from a Tuya status response."""
+    if not isinstance(status_values, list):
+        return None
+    for status_value in status_values:
+        if status_value.get("code") != CONF_BLE_UNLOCK_CHECK:
+            continue
+        value = status_value.get("value")
+        if isinstance(value, str):
+            decode_timestamped_ble_unlock_check(value)
+            return value
+        break
+    return None
 
 
 @dataclass
@@ -88,6 +115,10 @@ CONF_TUYA_DEVICE_KEYS = [
 ]
 
 _cache: dict[str, TuyaCloudCacheItem] = {}
+
+
+class TuyaMobileIdentityMismatch(TuyaMobileApiError):
+    """Mobile credentials do not belong to the OpenAPI device."""
 
 
 class HASSTuyaBLEDeviceManager(AbstaractTuyaBLEDeviceManager):
@@ -125,7 +156,7 @@ class HASSTuyaBLEDeviceManager(AbstaractTuyaBLEDeviceManager):
         """Login into Tuya cloud using credentials from data dictionary."""
         global _cache
 
-        if len(data) == 0:
+        if len(data) == 0 or not self._has_login(data):
             return {}
 
         api = TuyaOpenAPI(
@@ -204,6 +235,21 @@ class HASSTuyaBLEDeviceManager(AbstaractTuyaBLEDeviceManager):
                                 CONF_PRODUCT_MODEL: device.get("model"),
                                 CONF_PRODUCT_NAME: device.get("product_name"),
                             }
+                            sec_key = device.get("sec_key") or device.get("secKey")
+                            if sec_key:
+                                item.credentials[mac][CONF_SEC_KEY] = sec_key
+
+                            # Some devices (e.g. jtmspro knob locks) report the
+                            # MAC byte-reversed in the cloud factory info
+                            # compared to what they advertise over BLE, so the
+                            # credentials can never be matched to the scanned
+                            # device. Index the same entry under the reversed
+                            # address too. Existing keys win, so a device that
+                            # genuinely owns that address is never clobbered.
+                            reversed_mac = ":".join(reversed(mac.split(":")))
+                            item.credentials.setdefault(
+                                reversed_mac, item.credentials[mac]
+                            )
 
                             spec_response = await self._hass.async_add_executor_job(
                                 item.api.get,
@@ -220,6 +266,30 @@ class HASSTuyaBLEDeviceManager(AbstaractTuyaBLEDeviceManager):
                                 status = spec_response_result.get("status")
                                 if status:
                                     item.credentials[mac][CONF_STATUS_RANGE] = status
+
+                            if (
+                                device.get("product_id")
+                                in BLE_UNLOCK_CHECK_STATUS_PRODUCT_IDS
+                            ):
+                                status_response = (
+                                    await self._hass.async_add_executor_job(
+                                        item.api.get,
+                                        TUYA_API_DEVICE_STATUS % device.get("id"),
+                                    )
+                                )
+                                try:
+                                    value = extract_ble_unlock_check(
+                                        status_response.get(TUYA_RESPONSE_RESULT, [])
+                                    )
+                                except ValueError:
+                                    _LOGGER.warning(
+                                        "Invalid timestamped BLE unlock check from Tuya cloud"
+                                    )
+                                else:
+                                    if value:
+                                        item.credentials[mac][
+                                            CONF_BLE_UNLOCK_CHECK
+                                        ] = value
 
                             spec_response = await self._hass.async_add_executor_job(
                                 item.api.get,
@@ -244,6 +314,8 @@ class HASSTuyaBLEDeviceManager(AbstaractTuyaBLEDeviceManager):
         for config_entry in tuya_config_entries:
             data.clear()
             data.update(config_entry.data)
+            if not self._has_login(data):
+                continue
             key = self._get_cache_key(data)
             item = _cache.get(key)
             if item is None or len(item.credentials) == 0:
@@ -256,6 +328,8 @@ class HASSTuyaBLEDeviceManager(AbstaractTuyaBLEDeviceManager):
         for config_entry in ble_config_entries:
             data.clear()
             data.update(config_entry.options)
+            if not self._has_login(data):
+                continue
             key = self._get_cache_key(data)
             item = _cache.get(key)
             if item is None or len(item.credentials) == 0:
@@ -300,12 +374,25 @@ class HASSTuyaBLEDeviceManager(AbstaractTuyaBLEDeviceManager):
                 if self._is_login_success(await self.login(True)):
                     item = _cache.get(cache_key)
                     if item:
-                        await self._fill_cache_item(item)
+                        if force_update:
+                            refreshed_item = TuyaCloudCacheItem(
+                                item.api,
+                                item.login,
+                                {},
+                            )
+                            await self._fill_cache_item(refreshed_item)
+                            item.credentials = refreshed_item.credentials
+                        else:
+                            await self._fill_cache_item(item)
 
             if item:
                 credentials = item.credentials.get(address)
 
         if credentials:
+            sec_key = credentials.get(CONF_SEC_KEY) or self._data.get(CONF_SEC_KEY)
+            ble_unlock_check = credentials.get(CONF_BLE_UNLOCK_CHECK) or self._data.get(
+                CONF_BLE_UNLOCK_CHECK
+            )
             result = TuyaBLEDeviceCredentials(
                 credentials.get(CONF_UUID, ""),
                 credentials.get(CONF_LOCAL_KEY, ""),
@@ -317,13 +404,78 @@ class HASSTuyaBLEDeviceManager(AbstaractTuyaBLEDeviceManager):
                 credentials.get(CONF_PRODUCT_NAME, ""),
                 credentials.get(CONF_FUNCTIONS, []),
                 credentials.get(CONF_STATUS_RANGE, []),
+                sec_key=sec_key,
+                ble_unlock_check=ble_unlock_check,
             )
             _LOGGER.debug("Retrieved: %s", result)
             if save_data:
                 if item:
                     self._data.update(item.login)
                 self._data.update(credentials)
+                if sec_key:
+                    self._data[CONF_SEC_KEY] = sec_key
+                if ble_unlock_check:
+                    self._data[CONF_BLE_UNLOCK_CHECK] = ble_unlock_check
 
+        return result
+
+    async def get_mobile_device_credentials(
+        self,
+        cloud_credentials: TuyaBLEDeviceCredentials,
+        save_data: bool = False,
+    ) -> TuyaBLEDeviceCredentials:
+        """Retrieve and validate an atomic mobile localKey/SecKey pair."""
+        mobile_app = self._data.get(CONF_MOBILE_APP)
+        if not mobile_app:
+            raise TuyaMobileApiError("No Tuya mobile application was selected")
+
+        client = TuyaPasswordClient.for_application(
+            mobile_app,
+            async_get_clientsession(self._hass),
+            username=self._data.get(CONF_USERNAME, ""),
+            endpoint=get_mobile_endpoint(self._data.get(CONF_ENDPOINT, "")),
+        )
+        await client.login_with_password(
+            self._data.get(CONF_PASSWORD, ""),
+            self._data.get(CONF_COUNTRY_CODE, ""),
+        )
+        mobile_credentials = await client.get_device_credentials(
+            cloud_credentials.device_id
+        )
+
+        if mobile_credentials.device_id != cloud_credentials.device_id:
+            raise TuyaMobileIdentityMismatch(
+                "Tuya mobile device ID does not match the OpenAPI device"
+            )
+        if (
+            mobile_credentials.uuid
+            and cloud_credentials.uuid
+            and mobile_credentials.uuid != cloud_credentials.uuid
+        ):
+            raise TuyaMobileIdentityMismatch(
+                "Tuya mobile UUID does not match the OpenAPI device"
+            )
+        if (
+            mobile_credentials.product_id
+            and cloud_credentials.product_id
+            and mobile_credentials.product_id != cloud_credentials.product_id
+        ):
+            raise TuyaMobileIdentityMismatch(
+                "Tuya mobile product does not match the OpenAPI device"
+            )
+
+        result = replace(
+            cloud_credentials,
+            local_key=mobile_credentials.local_key,
+            sec_key=mobile_credentials.sec_key,
+        )
+        if save_data:
+            self._data.update(
+                {
+                    CONF_LOCAL_KEY: mobile_credentials.local_key,
+                    CONF_SEC_KEY: mobile_credentials.sec_key,
+                }
+            )
         return result
 
     @property

@@ -17,6 +17,14 @@ SET_DISCONNECTED_DELAY = 10 * 60
 
 CONF_UUID: Final = "uuid"
 CONF_LOCAL_KEY: Final = "local_key"
+CONF_SEC_KEY: Final = "sec_key"
+CONF_BLE_UNLOCK_CHECK: Final = "ble_unlock_check"
+
+# Connection policy (entry options)
+CONF_KEEP_CONNECTION: Final = "keep_connection"
+CONF_IDLE_DISCONNECT_DELAY: Final = "idle_disconnect_delay"
+DEFAULT_KEEP_CONNECTION: Final = True
+DEFAULT_IDLE_DISCONNECT_DELAY: Final = 30
 CONF_CATEGORY: Final = "category"
 CONF_PRODUCT_ID: Final = "product_id"
 CONF_DEVICE_NAME: Final = "device_name"
@@ -31,6 +39,7 @@ CONF_ENDPOINT: Final = "endpoint"
 CONF_ACCESS_ID: Final = "access_id"
 CONF_ACCESS_SECRET: Final = "access_secret"
 CONF_APP_TYPE: Final = "tuya_app_type"
+CONF_MOBILE_APP: Final = "mobile_app"
 TUYA_RESPONSE_CODE: Final = "code"
 TUYA_RESPONSE_RESULT: Final = "result"
 TUYA_RESPONSE_MSG: Final = "msg"
@@ -53,6 +62,7 @@ TUYA_SMART_APP = "tuyaSmart"
 TUYA_API_DEVICES_URL: Final = "/v1.0/users/%s/devices"
 TUYA_API_FACTORY_INFO_URL: Final = "/v1.0/iot-03/devices/factory-infos?device_ids=%s"
 TUYA_API_DEVICE_SPECIFICATION: Final = "/v1.1/devices/%s/specifications"
+TUYA_API_DEVICE_STATUS: Final = "/v1.0/devices/%s/status"
 TUYA_FACTORY_INFO_MAC: Final = "mac"
 
 BATTERY_STATE_LOW: Final = "low"
@@ -70,6 +80,106 @@ FINGERBOT_MODE_PUSH: Final = "push"
 FINGERBOT_MODE_SWITCH: Final = "switch"
 FINGERBOT_MODE_PROGRAM: Final = "program"
 FINGERBOT_BUTTON_EVENT: Final = "fingerbot_button_pressed"
+
+# Enum ranges of the Parkside robot mower, in the order declared by the device
+# model. Enum DPs carry the index of the active value.
+#
+# The values are copied verbatim from the device model. Misspellings such as
+# UPDATA, LIFTE, UNEXCEPECT_LOW, FIXED_MOWING_INTERUPT, CHARGR_CURRENT_LOW and
+# TIMESET_UNLEGAL are the manufacturer's own and must not be corrected:
+# lowercased, they are the states these entities report and the keys their
+# translations are looked up by.
+PARKSIDE_MOWER_STATUSES: Final = [
+    "STANDBY",
+    "CHARGING",
+    "MOWING",
+    "PAUSED",
+    "PARK",
+    "UPDATA",
+    "FIXED_MOWING",
+    "ERROR",
+    "SELF_TEST",
+    "CHARGING_WITH_TASK_SUSPEND",
+    "EMERGENCY",
+    "LOCKED",
+    "EDGE",
+]
+
+PARKSIDE_MOWER_COMMANDS: Final = [
+    "PauseWork",
+    "CancelWork",
+    "ContinueWork",
+    "StartMowing",
+    "StartFixedMowing",
+    "StartReturnStation",
+    "EDGE",
+]
+
+# Bit labels of the machine error bitmap, used to name the entries of the
+# error logs.
+PARKSIDE_MOWER_ERRORS: Final = [
+    "FAULT_LEAN",
+    "FAULT_TOO_STEEP",
+    "NO_SIGNAL",
+    "L_MOTOR_ERROR",
+    "R_MOTOR_ERROR",
+    "BATTERY_VOL_HIG",
+    "B_TEMP_ERROR",
+    "DISCHAR_ERROR",
+    "CHARGE_OVERTEMP",
+    "BATTERY_DAMAGE",
+    "BATTERY_LOWDIS",
+    "CHARGE_CURDIS",
+    "CHARGE_TEMP",
+    "UNEXCEPECT_LOW",
+    "B_ERROR_RESET",
+    "IMU_INVALID",
+    "EMS_INVALID",
+    "L_MOTOR_HALL",
+    "R_MOTOR_HALL",
+    "STEEP_OVER_3S",
+    "OUTSIDE_AREA",
+    "LIFTE",
+    "DTRAPPED",
+    "B_MOTOR_ERROR",
+    "OVERTURN",
+    "MOTOR_OVERCUR",
+    "MOTOR_HALL",
+    "MOTOR_DISCON",
+    "EMS_DISCONNECT",
+    "MOTOR_ERROR",
+]
+
+PARKSIDE_MOWER_WARNINGS: Final = [
+    "MOWER_LEAN",
+    "MOWER_STEEP",
+    "RAIN_PARK",
+    "BATTERY_NOT_ENOUGH",
+    "NO_LOOP_SIGNAL",
+    "CLOSE_TOPCOVER",
+    "MOWER_IN_STATION",
+    "MOWER_OUT_STATION",
+    "PLACE_INSIDE",
+    "FIXED_END",
+    "CHARGING_DISCONNECT",
+    "CHARGING_PAUSE",
+    "WORK_INTERRUPT",
+    "FIXED_MOWING_INTERUPT",
+    "TURN_ON_BUTTON",
+    "PRESS_START_KEY",
+    "TIMESET_30MIN",
+    "TIMESET_UNLEGAL",
+    "CHARGR_CURRENT_LOW",
+    "RAIN_OUT_STATION",
+    "UPDATA_FAIL",
+    "CONTINUE_TOOLTIP",
+    "MOWER_EMERGENCY",
+    "MOWER_UI_LOCKED",
+    "DISCHARGE_ERROR",
+    "CHARGE_TEMP_ERROR",
+    "HEDGEHOG",
+    "NTC",
+]
 
 
 class WorkMode(StrEnum):

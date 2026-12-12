@@ -28,9 +28,17 @@ from Crypto.Cipher import AES
 
 from .const import (
     CHARACTERISTIC_NOTIFY,
+    CHARACTERISTIC_NOTIFY_FD50,
     CHARACTERISTIC_WRITE,
+    CONNECT_ATTEMPTS,
     GATT_MTU,
     MANUFACTURER_DATA_ID,
+    NOTIFY_ATTEMPTS,
+    NOTIFY_RETRY_DELAY,
+    POST_CONNECT_DELAY,
+    DEFAULT_IDLE_DISCONNECT_DELAY,
+    RECONNECT_BACKOFF_MAX,
+    RECONNECT_BACKOFF_MIN,
     RESPONSE_WAIT_TIMEOUT,
     SERVICE_CHARACTERISTICS,
     SERVICE_UUID_TEMP,
@@ -52,12 +60,60 @@ from .exceptions import (
     TuyaBLEEnumValueError,
 )
 from .manager import AbstaractTuyaBLEDeviceManager, TuyaBLEDeviceCredentials
-
+from .security import TuyaBLESecurityMaterial
 
 _LOGGER = logging.getLogger(__name__)
 
 
 BLEAK_EXCEPTIONS = (*BLEAK_RETRY_EXCEPTIONS, OSError)
+
+
+FD50_DEVICE_INFO_PRODUCT_IDS = frozenset(
+    {
+        "jntxv3q4",
+        "9hdajpiw",
+        "2hmqh0ty",
+        "qcrilcpr",
+        "djrqe0q6",
+        "c2twgywo",
+        "tkbdvrzr",
+        "y2yaegze",
+    }
+)
+
+# TuyaOS FD50 lock with protocol-v4 framing that advertises its negotiated MTU.
+DEVICE_INFO_PAYLOAD_F4_PRODUCT_IDS = frozenset({"dappsdq4"})
+
+
+# Devices that use legacy key derivation even when the cloud returns a sec_key.
+# This is independent of the FD50 payload quirk: mknd4lci uses standard framing.
+# cq7xquhj (curtain robot) does not use the FD50 framing, but ignores the
+# device-info request when it is encrypted with the v2 (SecKey) login key.
+# y2yaegze (Drawer Lock CTL20H) behaves like its sibling qcrilcpr: it stays
+# silent unless the FD50 framing and the legacy key derivation are combined.
+# vllfabvs and z5ztlw3k (PARKSIDE Smart battery 4Ah) also ignore the
+# v2-encrypted device-info request.
+# dy4dh1q0 (A-OK AM24 venetian blind motor) only pairs with the legacy key
+# derivation.
+LEGACY_KEY_DERIVATION_PRODUCT_IDS = frozenset(
+    {
+        "qcrilcpr",
+        "y2yaegze",
+        "mknd4lci",
+        "gvygg3m8",
+        "c2twgywo",
+        "cq7xquhj",
+        "vllfabvs",
+        "z5ztlw3k",
+        "tkbdvrzr",
+        "axcgw2ox",  # smart toilet seat (category mt), silent with the v2 login key
+        "dy4dh1q0",
+        "dmpnppa5",  # A-OK AM25A, standard A201 framing with classic keys
+    }
+)
+
+# Products whose DP 71 carries a secret (unlock check value): never log its value.
+SENSITIVE_DP71_PRODUCT_IDS = frozenset({"dappsdq4", "y2yaegze"})
 
 
 # @dataclass
@@ -279,6 +335,8 @@ class TuyaBLEDevice:
         device_manager: AbstaractTuyaBLEDeviceManager,
         ble_device: BLEDevice,
         advertisement_data: AdvertisementData | None = None,
+        keep_connection: bool = True,
+        idle_disconnect_delay: int = DEFAULT_IDLE_DISCONNECT_DELAY,
     ) -> None:
         """Init the TuyaBLE."""
         self._device_manager = device_manager
@@ -311,8 +369,21 @@ class TuyaBLEDevice:
         self._local_key: bytes | None = None
         self._login_key: bytes | None = None
         self._session_key: bytes | None = None
+        self._security_material: TuyaBLESecurityMaterial | None = None
 
         self._is_paired = False
+        self._stopped = False
+        self._reconnect_backoff = RECONNECT_BACKOFF_MIN
+        self._reconnect_task: asyncio.Task | None = None
+        self._last_connect_error: str | None = None
+        self._last_connected_at: float | None = None
+
+        # Connection policy: hold the link open, or connect on demand and
+        # drop it again after idle_disconnect_delay seconds of inactivity.
+        self._keep_connection = keep_connection
+        self._idle_disconnect_delay = idle_disconnect_delay
+        self._idle_task: asyncio.Task | None = None
+        self._idle_disconnecting = False
 
         self._input_buffer: bytearray | None = None
         self._input_expected_packet_num = 0
@@ -336,6 +407,21 @@ class TuyaBLEDevice:
         _LOGGER.debug("%s: Initializing", self.address)
         if await self._update_device_info():
             self._decode_advertisement_data()
+
+    def _requires_fd50_device_info_handshake(self) -> bool:
+        """Return whether this device needs the TuyaOS FD50 login framing."""
+        return (
+            self._characteristic_notify == CHARACTERISTIC_NOTIFY_FD50
+            and self.product_id in FD50_DEVICE_INFO_PRODUCT_IDS
+        )
+
+    def _device_info_payload(self) -> bytes:
+        """Return the product-specific DEVICE_INFO payload, if required."""
+        if self.product_id in DEVICE_INFO_PAYLOAD_F4_PRODUCT_IDS:
+            return b"\x00\xf4"
+        if self._requires_fd50_device_info_handshake():
+            return b"\x00\xf3"
+        return b""
 
     def _build_pairing_request(self) -> bytes:
         result = bytearray()
@@ -369,8 +455,16 @@ class TuyaBLEDevice:
                     self._ble_device.address, False
                 )
             if self._device_info:
-                self._local_key = self._device_info.local_key[:6].encode()
-                self._login_key = hashlib.md5(self._local_key).digest()
+                self._security_material = TuyaBLESecurityMaterial(
+                    self._device_info.local_key,
+                    (
+                        None
+                        if self.product_id in LEGACY_KEY_DERIVATION_PRODUCT_IDS
+                        else self._device_info.sec_key
+                    ),
+                )
+                self._local_key = self._security_material.pairing_login_key
+                self._login_key = self._security_material.login_key
 
                 self.append_functions(
                     self._device_info.functions, self._device_info.status_range
@@ -645,6 +739,11 @@ class TuyaBLEDevice:
     async def stop(self) -> None:
         """Stop the TuyaBLE."""
         _LOGGER.debug("%s: Stop", self.address)
+        self._stopped = True
+        for task in (self._reconnect_task, self._idle_task):
+            if task and not task.done():
+                task.cancel()
+        self._idle_task = None
         await self._execute_disconnect()
 
     def _disconnected(self, client: BleakClientWithServiceCache) -> None:
@@ -660,6 +759,7 @@ class TuyaBLEDevice:
             )
             self._fire_disconnected_callbacks()
             return
+        dropped_client = self._client
         self._client = None
         _LOGGER.warning(
             "%s: Device unexpectedly disconnected; RSSI: %s",
@@ -672,7 +772,106 @@ class TuyaBLEDevice:
                 self.address,
                 self.rssi,
             )
-            asyncio.create_task(self._reconnect())
+            if self._keep_connection:
+                asyncio.create_task(self._release_and_reconnect(dropped_client))
+            else:
+                asyncio.create_task(self._release_client(dropped_client))
+        elif dropped_client is not None:
+            asyncio.create_task(self._release_client(dropped_client))
+
+    # ---- on-demand connection handling ----
+
+    def _touch(self) -> None:
+        """Note activity; (re)start the idle timer in on-demand mode."""
+        if self._keep_connection or self._stopped:
+            return
+        if self._idle_task and not self._idle_task.done():
+            self._idle_task.cancel()
+        self._idle_task = asyncio.create_task(self._idle_disconnect())
+
+    async def _idle_disconnect(self) -> None:
+        """Drop the link after a period without traffic."""
+        try:
+            await asyncio.sleep(self._idle_disconnect_delay)
+            while self._operation_lock.locked() or self._input_expected_responses:
+                await asyncio.sleep(1)
+            if self._stopped or not (self._client and self._client.is_connected):
+                return
+            _LOGGER.debug(
+                "%s: Idle for %ss, disconnecting",
+                self.address,
+                self._idle_disconnect_delay,
+            )
+            self._idle_disconnecting = True
+            try:
+                await asyncio.wait_for(self._execute_disconnect(), 10)
+            except Exception:  # pylint: disable=broad-except
+                _LOGGER.debug("%s: Idle disconnect failed", self.address, exc_info=True)
+            finally:
+                await asyncio.sleep(0.5)
+                self._idle_disconnecting = False
+                self._expected_disconnect = False
+                self._is_paired = False
+        except asyncio.CancelledError:
+            pass
+
+    @property
+    def keep_connection(self) -> bool:
+        """Return whether the BLE link is held open permanently."""
+        return self._keep_connection
+
+    @property
+    def idle_disconnect_delay(self) -> int:
+        """Return the idle timeout used in on-demand mode."""
+        return self._idle_disconnect_delay
+
+    @property
+    def reachable(self) -> bool:
+        """Return whether the device has been reached at least once."""
+        return self._last_connected_at is not None
+
+    async def _release_client(self, client: BleakClientWithServiceCache | None) -> None:
+        """Let go of a connection that dropped on us.
+
+        bleak routes notifications through a per-device watcher registered on
+        the shared BlueZ manager at connect time, and only removes it when the
+        client is disconnected. A planned disconnect goes through
+        _execute_disconnect() and cleans up; an unexpected one used to just drop
+        our reference, leaving the watcher registered forever.
+
+        Every reconnect then added another watcher, and each of them delivers
+        every notification to the callback the newest connection registered. So
+        after n connections the parser sees each packet n times, which breaks
+        reassembly: it waits for packet n+1 while copies of packet n arrive,
+        _clean_input() discards the partial response and then takes a copy as
+        the start of a fresh one. Past a handful of reconnects nothing is ever
+        assembled -- the device still shows as connected, commands are accepted
+        and silently do nothing, and only a restart clears it. See #170.
+        """
+        if client is None:
+            return
+        try:
+            await client.disconnect()
+        except Exception:  # noqa: BLE001 - the link is already gone
+            _LOGGER.debug(
+                "%s: Releasing the dropped connection failed",
+                self.address,
+                exc_info=True,
+            )
+
+    async def _release_and_reconnect(
+        self, client: BleakClientWithServiceCache | None
+    ) -> None:
+        """Release the dropped connection, then reconnect.
+
+        Ordered deliberately: the watcher has to go before a new connection
+        registers its own, and doing both in one task is what guarantees it.
+        Releasing is safe at this point precisely because the old link is
+        already down and the new one does not exist yet -- BlueZ's Disconnect
+        acts on the device, so there is nothing here for it to disturb.
+        """
+        await self._release_client(client)
+        self._schedule_reconnect(0)
 
     def _disconnect(self) -> None:
         """Disconnect from device."""
@@ -702,6 +901,13 @@ class TuyaBLEDevice:
     async def _ensure_connected(self) -> None:
         """Ensure connection to device is established."""
         global global_connect_lock
+        if self._stopped:
+            return
+        # An idle disconnect may be in flight; let it finish before reconnecting.
+        while self._idle_disconnecting:
+            await asyncio.sleep(0.05)
+        if not self._keep_connection:
+            self._expected_disconnect = False
         if self._expected_disconnect:
             return
         if self._connect_lock.locked():
@@ -718,16 +924,20 @@ class TuyaBLEDevice:
             await asyncio.sleep(0.01)
             if self._client and self._client.is_connected and self._is_paired:
                 return
-            attempts_count = 100
-            while attempts_count > 0:
-                attempts_count -= 1
-                if attempts_count == 0:
+            attempts_count = CONNECT_ATTEMPTS
+            attempt = 0
+            while True:
+                if self._stopped:
+                    return
+                if attempt >= attempts_count:
                     _LOGGER.error(
-                        "%s: Connecting, all attempts failed; RSSI: %s",
+                        "%s: Connecting, all %s attempts failed; RSSI: %s",
                         self.address,
+                        attempts_count,
                         self.rssi,
                     )
-                    raise BleakNotFoundError()
+                    break
+                attempt += 1
                 try:
                     async with global_connect_lock:
                         _LOGGER.debug(
@@ -741,7 +951,8 @@ class TuyaBLEDevice:
                             use_services_cache=True,
                             ble_device_callback=lambda: self._ble_device,
                         )
-                except BleakNotFoundError:
+                except BleakNotFoundError as ex:
+                    self._last_connect_error = str(ex) or "Device not found"
                     _LOGGER.error(
                         "%s: device not found, not in range, or poor RSSI: %s",
                         self.address,
@@ -750,6 +961,7 @@ class TuyaBLEDevice:
                     )
                     continue
                 except BLEAK_EXCEPTIONS as ex:
+                    self._last_connect_error = str(ex)
                     if "Bluetooth is already shutdown" in str(ex):
                         _LOGGER.debug(
                             "%s: Bluetooth is already shutdown, terminating connection attempts",
@@ -761,6 +973,7 @@ class TuyaBLEDevice:
                     )
                     continue
                 except Exception as ex:
+                    self._last_connect_error = str(ex)
                     if "Bluetooth is already shutdown" in str(ex):
                         _LOGGER.debug(
                             "%s: Bluetooth is already shutdown, terminating connection attempts",
@@ -781,25 +994,12 @@ class TuyaBLEDevice:
                             self._characteristic_notify = notify_uuid
                             self._characteristic_write = write_uuid
                             break
-                    try:
-                        await self._client.start_notify(
-                            self._characteristic_notify, self._notification_handler
-                        )
-                    except Exception as ex:  # [BLEAK_EXCEPTIONS, BleakNotFoundError]:
-                        if "Bluetooth is already shutdown" in str(ex):
-                            _LOGGER.debug(
-                                "%s: Bluetooth is already shutdown, terminating connection attempts",
-                                self.address,
-                            )
-                            raise
-                        self._client = None
-                        _LOGGER.error(
-                            "%s: starting notifications failed",
-                            self.address,
-                            exc_info=True,
-                        )
+                    await asyncio.sleep(POST_CONNECT_DELAY)
+                    if not await self._start_notify_with_retry():
+                        await self._drop_client()
                         continue
                 else:
+                    await self._drop_client()
                     continue
 
                 if self._client and self._client.is_connected:
@@ -807,29 +1007,29 @@ class TuyaBLEDevice:
                     try:
                         if not await self._send_packet_while_connected(
                             TuyaBLECode.FUN_SENDER_DEVICE_INFO,
-                            bytes(0),
+                            self._device_info_payload(),
                             0,
                             True,
                         ):
-                            self._client = None
                             _LOGGER.error(
                                 "%s: Sending device info request failed",
                                 self.address,
                             )
+                            await self._drop_client()
                             continue
-                    except Exception as ex:  # [BLEAK_EXCEPTIONS, BleakNotFoundError]:
+                    except Exception as ex:
                         if "Bluetooth is already shutdown" in str(ex):
                             _LOGGER.debug(
                                 "%s: Bluetooth is already shutdown, terminating connection attempts",
                                 self.address,
                             )
                             raise
-                        self._client = None
                         _LOGGER.error(
                             "%s: Sending device info request failed",
                             self.address,
                             exc_info=True,
                         )
+                        await self._drop_client()
                         continue
                 else:
                     continue
@@ -843,36 +1043,42 @@ class TuyaBLEDevice:
                             0,
                             True,
                         ):
-                            self._client = None
                             _LOGGER.error(
                                 "%s: Sending pairing request failed",
                                 self.address,
                             )
+                            await self._drop_client()
                             continue
-                    except Exception as ex:  # [BLEAK_EXCEPTIONS, BleakNotFoundError]:
+                    except Exception as ex:
                         if "Bluetooth is already shutdown" in str(ex):
                             _LOGGER.debug(
                                 "%s: Bluetooth is already shutdown, terminating connection attempts",
                                 self.address,
                             )
                             raise
-                        self._client = None
                         _LOGGER.error(
                             "%s: Sending pairing request failed",
                             self.address,
                             exc_info=True,
                         )
+                        await self._drop_client()
                         continue
                 else:
                     continue
 
                 break
 
+        if self._stopped:
+            return
         if self._client:
             if self._client.is_connected:
                 if self._is_paired:
                     _LOGGER.debug("%s: Successfully connected", self.address)
+                    self._reconnect_backoff = RECONNECT_BACKOFF_MIN
+                    self._last_connect_error = None
+                    self._last_connected_at = time.monotonic()
                     self._fire_connected_callbacks()
+                    self._touch()
                 else:
                     _LOGGER.error("%s: Connected but not paired", self.address)
             else:
@@ -880,33 +1086,123 @@ class TuyaBLEDevice:
         else:
             _LOGGER.error("%s: No client device", self.address)
 
-    async def _reconnect(self) -> None:
-        """Attempt a reconnect"""
+        if not (self._client and self._client.is_connected and self._is_paired):
+            self._schedule_reconnect(self._next_backoff())
+            raise BleakNotFoundError()
+
+    async def _start_notify_with_retry(self) -> bool:
+        """Subscribe to notifications; retry transient GATT errors (e.g. 133)."""
+        for attempt in range(1, NOTIFY_ATTEMPTS + 1):
+            if self._stopped or not (self._client and self._client.is_connected):
+                return False
+            try:
+                notify_kwargs = (
+                    {"bluez": {"use_start_notify": True}}
+                    if self._requires_fd50_device_info_handshake()
+                    else {}
+                )
+                await self._client.start_notify(
+                    self._characteristic_notify,
+                    self._notification_handler,
+                    **notify_kwargs,
+                )
+                return True
+            except BLEAK_EXCEPTIONS as ex:
+                if attempt < NOTIFY_ATTEMPTS and self._client.is_connected:
+                    _LOGGER.warning(
+                        "%s: starting notifications failed (attempt %s/%s, retrying): %s",
+                        self.address,
+                        attempt,
+                        NOTIFY_ATTEMPTS,
+                        ex,
+                    )
+                    await asyncio.sleep(NOTIFY_RETRY_DELAY)
+                    continue
+                _LOGGER.error(
+                    "%s: starting notifications failed",
+                    self.address,
+                    exc_info=True,
+                )
+                return False
+            except Exception:  # pylint: disable=broad-except
+                _LOGGER.error(
+                    "%s: starting notifications failed",
+                    self.address,
+                    exc_info=True,
+                )
+                return False
+        return False
+
+    async def _drop_client(self) -> None:
+        """Forget the current client and really close the link so the
+        adapter/proxy slot is freed before the next attempt."""
+        client = self._client
+        self._client = None
+        self._is_paired = False
+        if client is None:
+            return
+        try:
+            self._expected_disconnect = True
+            await asyncio.wait_for(client.disconnect(), 5)
+        except Exception:  # pylint: disable=broad-except
+            _LOGGER.debug("%s: dropping client failed", self.address, exc_info=True)
+        finally:
+            if not self._stopped:
+                self._expected_disconnect = False
+
+    def _next_backoff(self) -> float:
+        delay = self._reconnect_backoff
+        self._reconnect_backoff = min(
+            self._reconnect_backoff * 2, RECONNECT_BACKOFF_MAX
+        )
+        return delay
+
+    def _schedule_reconnect(self, delay: float) -> None:
+        """Schedule a single reconnect attempt after delay (deduplicated)."""
+        if self._stopped:
+            return
+        if (
+            self._reconnect_task
+            and not self._reconnect_task.done()
+            and asyncio.current_task() != self._reconnect_task
+        ):
+            return
+        self._reconnect_task = asyncio.create_task(self._reconnect(delay))
+
+    async def _reconnect(self, delay: float = 0) -> None:
+        """Attempt a reconnect after an optional delay."""
+        if delay > 0:
+            _LOGGER.debug("%s: Reconnect in %.0f s", self.address, delay)
+            await asyncio.sleep(delay)
+        if self._stopped:
+            return
         _LOGGER.debug("%s: Reconnect, ensuring connection", self.address)
         async with self._seq_num_lock:
             self._current_seq_num = 1
         try:
-            if self._expected_disconnect:
-                return
             await self._ensure_connected()
-            if self._expected_disconnect:
+            if self._stopped:
                 return
             _LOGGER.debug("%s: Reconnect, connection ensured", self.address)
-        except BLEAK_EXCEPTIONS as ex:  # BleakNotFoundError:
-            if "Bluetooth is already shutdown" in str(ex):
-                _LOGGER.debug(
-                    "%s: Reconnect failed because Bluetooth is already shutdown; not scheduling another reconnect",
-                    self.address,
-                )
-                return
+        except BLEAK_EXCEPTIONS:
+            # _ensure_connected already scheduled the next attempt with backoff
+            _LOGGER.debug("%s: Reconnect failed", self.address)
+        except Exception:  # pylint: disable=broad-except
             _LOGGER.debug(
-                "%s: Reconnect, failed to ensure connection - backing off",
-                self.address,
-                exc_info=True,
+                "%s: Reconnect, unexpected error", self.address, exc_info=True
             )
-            await asyncio.sleep(BLEAK_BACKOFF_TIME)
-            _LOGGER.debug("%s: Reconnecting again", self.address)
-            asyncio.create_task(self._reconnect())
+
+    @property
+    def is_connected(self) -> bool:
+        return bool(self._client and self._client.is_connected and self._is_paired)
+
+    @property
+    def last_connect_error(self) -> str | None:
+        return self._last_connect_error
+
+    @property
+    def last_connected_at(self) -> float | None:
+        return self._last_connected_at
 
     @staticmethod
     def _calc_crc16(data: bytes) -> int:
@@ -962,12 +1258,16 @@ class TuyaBLEDevice:
         key: bytes
         iv = secrets.token_bytes(16)
         security_flag: bytes
+        fd50_device_info = (
+            code == TuyaBLECode.FUN_SENDER_DEVICE_INFO
+            and self._requires_fd50_device_info_handshake()
+        )
         if code == TuyaBLECode.FUN_SENDER_DEVICE_INFO:
             key = self._login_key
-            security_flag = b"\x04"
+            security_flag = pack(">B", self._security_material.login_flag)
         else:
             key = self._session_key
-            security_flag = b"\x05"
+            security_flag = pack(">B", self._security_material.session_flag)
 
         raw = bytearray()
         raw += pack(">IIHH", seq_num, response_to, code.value, len(data))
@@ -990,7 +1290,10 @@ class TuyaBLEDevice:
 
             if packet_num == 0:
                 packet += self._pack_int(length)
-                packet += pack(">B", self._protocol_version << 4)
+                packet_protocol_version = (
+                    2 if fd50_device_info else self._protocol_version
+                )
+                packet += pack(">B", packet_protocol_version << 4)
 
             data_part = encrypted[
                 pos:pos + GATT_MTU - len(packet)  # fmt: skip
@@ -1017,12 +1320,13 @@ class TuyaBLEDevice:
         # retry: int | None = None,
     ) -> None:
         """Send packet to device and optional read response."""
-        if self._expected_disconnect:
+        if self._stopped:
             return
         await self._ensure_connected()
-        if self._expected_disconnect:
+        if self._stopped:
             return
         await self._send_packet_while_connected(code, data, 0, wait_for_response)
+        self._touch()
 
     async def _send_response(
         self,
@@ -1078,6 +1382,8 @@ class TuyaBLEDevice:
                 )
                 result = False
             self._input_expected_responses.pop(seq_num, None)
+            if self._stopped:
+                result = False
 
         return result
 
@@ -1112,10 +1418,10 @@ class TuyaBLEDevice:
                 raise
 
     async def _resend_packets(self, packets: list[bytes]) -> None:
-        if self._expected_disconnect:
+        if self._stopped:
             return
         await self._ensure_connected()
-        if self._expected_disconnect:
+        if self._stopped:
             return
         await self._int_send_packet_while_connected(packets)
 
@@ -1142,7 +1448,7 @@ class TuyaBLEDevice:
             if self._is_paired:
                 asyncio.create_task(self._resend_packets(packets))
             else:
-                asyncio.create_task(self._reconnect())
+                self._schedule_reconnect(0)
             raise BleakError from ex
         except BleakError as ex:
             if "Bluetooth is already shutdown" in str(ex):
@@ -1161,7 +1467,7 @@ class TuyaBLEDevice:
             if self._is_paired:
                 asyncio.create_task(self._resend_packets(packets))
             else:
-                asyncio.create_task(self._reconnect())
+                self._schedule_reconnect(0)
             raise
 
     async def _int_send_packets_locked(self, packets: list[bytes]) -> None:
@@ -1205,6 +1511,10 @@ class TuyaBLEDevice:
             return self._login_key
         if security_flag == 5:
             return self._session_key
+        if security_flag == 14:
+            return self._login_key
+        if security_flag == 15:
+            return self._session_key
 
     def _parse_timestamp(self, data: bytes, start_pos: int) -> Tuple[float, int]:
         timestamp: float
@@ -1237,13 +1547,23 @@ class TuyaBLEDevice:
         )
         return (timestamp, end_pos)
 
-    def _parse_datapoints_v3(
-        self, timestamp: float, flags: int, data: bytes, start_pos: int
+    def _parse_datapoints(
+        self,
+        timestamp: float,
+        flags: int,
+        data: bytes,
+        start_pos: int,
+        length_size: int,
     ) -> int:
+        """Parse Tuya KLV datapoints with the requested value-length width."""
+        if length_size not in (1, 2):
+            raise ValueError("Tuya KLV length width must be one or two bytes")
+
         datapoints: list[TuyaBLEDataPoint] = []
 
         pos = start_pos
-        while len(data) - pos >= 4:
+        header_size = 2 + length_size
+        while len(data) - pos >= header_size:
             id: int = data[pos]
             pos += 1
             _type: int = data[pos]
@@ -1251,8 +1571,8 @@ class TuyaBLEDevice:
                 raise TuyaBLEDataFormatError()
             type: TuyaBLEDataPointType = TuyaBLEDataPointType(_type)
             pos += 1
-            data_len: int = data[pos]
-            pos += 1
+            data_len = int.from_bytes(data[pos : pos + length_size], "big")
+            pos += length_size
             next_pos = pos + data_len
             if next_pos > len(data):
                 raise TuyaBLEDataLengthError()
@@ -1272,13 +1592,30 @@ class TuyaBLEDevice:
                 self.address,
                 id,
                 type.name,
-                value,
+                (
+                    "<redacted>"
+                    if self.product_id in SENSITIVE_DP71_PRODUCT_IDS and id == 71
+                    else value
+                ),
             )
             self._datapoints._update_from_device(id, timestamp, flags, type, value)
             datapoints.append(self._datapoints[id])
             pos = next_pos
 
         self._fire_callbacks(datapoints)
+        return pos
+
+    def _parse_datapoints_v3(
+        self, timestamp: float, flags: int, data: bytes, start_pos: int
+    ) -> int:
+        """Parse Tuya BLE protocol-v3 datapoints."""
+        return self._parse_datapoints(timestamp, flags, data, start_pos, 1)
+
+    def _parse_datapoints_v4(
+        self, timestamp: float, flags: int, data: bytes, start_pos: int
+    ) -> int:
+        """Parse Tuya BLE protocol-v4 datapoints."""
+        return self._parse_datapoints(timestamp, flags, data, start_pos, 2)
 
     def _handle_command_or_response(
         self, seq_num: int, response_to: int, code: TuyaBLECode, data: bytes
@@ -1299,7 +1636,7 @@ class TuyaBLEDevice:
                 self._is_bound = data[5] != 0
 
                 srand = data[6:12]
-                self._session_key = hashlib.md5(self._local_key + srand).digest()
+                self._session_key = self._security_material.session_key(srand)
                 self._auth_key = data[14:46]
 
             case TuyaBLECode.FUN_SENDER_PAIR:
@@ -1318,6 +1655,11 @@ class TuyaBLEDevice:
                 if len(data) != 1:
                     raise TuyaBLEDataLengthError()
                 result = data[0]
+
+            case TuyaBLECode.FUN_SENDER_DPS_V4:
+                if len(data) != 6:
+                    raise TuyaBLEDataLengthError()
+                result = data[5]
 
             case TuyaBLECode.FUN_RECEIVE_TIME1_REQ:
                 if len(data) != 0:
@@ -1374,6 +1716,33 @@ class TuyaBLEDevice:
                 self._parse_datapoints_v3(time.time(), flags, data, pos)
                 data = pack(">HBB", dp_seq_num, flags, 0)
                 asyncio.create_task(self._send_response(code, data, seq_num))
+
+            case TuyaBLECode.FUN_RECEIVE_DP_V4:
+                if len(data) < 7:
+                    raise TuyaBLEDataLengthError()
+                if data[0] != 0:
+                    raise TuyaBLEDataFormatError()
+                send_flags = data[5]
+                mode = data[6]
+                self._parse_datapoints_v4(time.time(), mode, data, 7)
+                if (send_flags & 0x80) == 0:
+                    asyncio.create_task(
+                        self._send_response(code, data[:7] + b"\x00", seq_num)
+                    )
+
+            case TuyaBLECode.FUN_RECEIVE_TIME_DP_V4:
+                if len(data) < 8:
+                    raise TuyaBLEDataLengthError()
+                if data[0] != 0:
+                    raise TuyaBLEDataFormatError()
+                send_flags = data[5]
+                mode = data[6]
+                timestamp, pos = self._parse_timestamp(data, 7)
+                self._parse_datapoints_v4(timestamp, mode, data, pos)
+                if (send_flags & 0x80) == 0:
+                    asyncio.create_task(
+                        self._send_response(code, data[:7] + b"\x00", seq_num)
+                    )
 
         if response_to != 0:
             future = self._input_expected_responses.pop(response_to, None)
@@ -1510,7 +1879,8 @@ class TuyaBLEDevice:
             )
             self._clean_input()
             return
-        elif len(self._input_buffer) == self._input_expected_length:
+
+        if len(self._input_buffer) == self._input_expected_length:
             try:
                 self._parse_input()
             except TuyaBLEError as err:
@@ -1523,8 +1893,11 @@ class TuyaBLEDevice:
                 self._clean_input()
                 return
 
-    async def _send_datapoints_v3(self, datapoint_ids: list[int]) -> None:
-        """Send new values of datapoints to the device."""
+    def _encode_datapoints(self, datapoint_ids: list[int], length_size: int) -> bytes:
+        """Encode datapoints with the requested Tuya KLV value-length width."""
+        if length_size not in (1, 2):
+            raise ValueError("Tuya KLV length width must be one or two bytes")
+
         data = bytearray()
         for dp_id in datapoint_ids:
             dp = self._datapoints[dp_id]
@@ -1534,23 +1907,43 @@ class TuyaBLEDevice:
                 self.address,
                 dp.id,
                 dp.type.name,
-                dp.value,
+                (
+                    "<redacted>"
+                    if self.product_id in SENSITIVE_DP71_PRODUCT_IDS and dp.id == 71
+                    else dp.value
+                ),
             )
-            data += pack(">BBB", dp.id, int(dp.type.value), len(value))
+            if length_size == 1:
+                data += pack(">BBB", dp.id, int(dp.type.value), len(value))
+            else:
+                data += pack(">BBH", dp.id, int(dp.type.value), len(value))
             data += value
 
+        return bytes(data)
+
+    async def _send_datapoints_v3(self, datapoint_ids: list[int]) -> None:
+        """Send new values using the protocol-v3 DP command."""
+        data = self._encode_datapoints(datapoint_ids, 1)
         await self._send_packet(TuyaBLECode.FUN_SENDER_DPS, data)
+
+    async def _send_datapoints_v4(self, datapoint_ids: list[int]) -> None:
+        """Send new values using the protocol-v4 DP command."""
+        dp_seq_num = await self._get_seq_num()
+        data = pack(">BI", 0, dp_seq_num)
+        data += self._encode_datapoints(datapoint_ids, 2)
+        await self._send_packet(TuyaBLECode.FUN_SENDER_DPS_V4, data)
 
     async def _send_datapoints(self, datapoint_ids: list[int]) -> None:
         """Send new values of datapoints to the device."""
         if self._protocol_version == 3:
             await self._send_datapoints_v3(datapoint_ids)
+        elif self._protocol_version >= 4:
+            await self._send_datapoints_v4(datapoint_ids)
         else:
             raise TuyaBLEDeviceError(0)
 
     async def set_multiple_values(self, dp_updates: dict[int, Any]) -> None:
         """Set multiple datapoint values in a single atomic BLE payload."""
-        data = bytearray()
         updated_dps = []
         for dp_id, value in dp_updates.items():
             dp = self._datapoints[dp_id]
@@ -1571,12 +1964,7 @@ class TuyaBLEDevice:
             dp._changed_by_device = False
             updated_dps.append(dp)
 
-            # Build the payload according to protocol version 3
-            val_bytes = dp._get_value()
-            data += pack(">BBB", dp.id, int(dp.type.value), len(val_bytes))
-            data += val_bytes
-
-        if not data:
+        if not updated_dps:
             return
-        await self._send_packet(TuyaBLECode.FUN_SENDER_DPS, data)
+        await self._send_datapoints([dp.id for dp in updated_dps])
         self._fire_callbacks(updated_dps)

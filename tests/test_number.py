@@ -19,7 +19,7 @@ CONFIG = {
                 "id": "11",
                 "platform": "number",
                 "restore_on_reconnect": False,
-                "address": "12:23:44"
+                "address": "12:23:44",
             }
         ],
     }
@@ -30,7 +30,12 @@ async def test_number(hass: HomeAssistant) -> None:
     from pytest_homeassistant_custom_component.common import MockConfigEntry
     from custom_components.tuya_ble.const import DOMAIN
     from custom_components.tuya_ble.cloud import HASSTuyaBLEDeviceManager
-    from custom_components.tuya_ble.devices import TuyaBLEDevice, TuyaBLEProductInfo, TuyaBLECoordinator, TuyaBLEData
+    from custom_components.tuya_ble.devices import (
+        TuyaBLEDevice,
+        TuyaBLEProductInfo,
+        TuyaBLECoordinator,
+        TuyaBLEData,
+    )
     from bleak.backends.device import BLEDevice
 
     entry = MockConfigEntry(
@@ -76,9 +81,7 @@ async def test_number(hass: HomeAssistant) -> None:
         force_add=True,
     )
 
-    entity = TuyaBLENumber(
-        hass, coordinator, device, product_info, mapping
-    )
+    entity = TuyaBLENumber(hass, coordinator, device, product_info, mapping)
     entity.async_write_ha_state = Mock()
 
     # Initial state
@@ -98,3 +101,13 @@ async def test_number(hass: HomeAssistant) -> None:
     device._send_datapoints.assert_called_once_with([11])
     assert device.datapoints[11].value == 250
     assert entity.native_value == 25.0
+
+
+async def test_number_co2_unit(hass: HomeAssistant) -> None:
+    from custom_components.tuya_ble.number import mapping as number_mapping
+
+    co2_alarm_num_mapping_1 = number_mapping["co2bj"].products["59s19z5m"][1]
+    assert co2_alarm_num_mapping_1.description.native_unit_of_measurement == "ppm"
+
+    co2_alarm_num_mapping_2 = number_mapping["co2bj"].products["wmb2xzj6"][1]
+    assert co2_alarm_num_mapping_2.description.native_unit_of_measurement == "ppm"

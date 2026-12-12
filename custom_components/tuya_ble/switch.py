@@ -106,6 +106,25 @@ def set_fingerbot_program_repeat_forever(
             self._hass.create_task(datapoint.set_value(new_value))
 
 
+def get_inverted_switch(self: TuyaBLESwitch, product: TuyaBLEProductInfo) -> bool:
+    """Represent CBF02V2's reported false (pressed) state as on."""
+    datapoint = self._device.datapoints[self._mapping.dp_id]
+    return not bool(datapoint.value) if datapoint else False
+
+
+def set_inverted_switch(
+    self: TuyaBLESwitch, product: TuyaBLEProductInfo, value: bool
+) -> None:
+    """Write the CBF02V2 actuator state with inverted polarity."""
+    datapoint = self._device.datapoints.get_or_create(
+        self._mapping.dp_id,
+        TuyaBLEDataPointType.DT_BOOL,
+        not value,
+    )
+    if datapoint:
+        self._hass.create_task(datapoint.set_value(not value))
+
+
 def set_16wgjvck_water_valve(
     self: TuyaBLESwitch, product: TuyaBLEProductInfo, value: bool
 ) -> None:
@@ -202,6 +221,56 @@ class TuyaBLEReversePositionsMapping(TuyaBLESwitchMapping):
     is_available: TuyaBLESwitchIsAvailable = is_fingerbot_in_switch_mode
 
 
+def _parkside_rain_delay(self: TuyaBLESwitch) -> bytes | None:
+    """Return the rain delay payload once the mower has reported it."""
+    datapoint = self._device.datapoints[self._mapping.dp_id]
+    value = datapoint.value if datapoint else None
+    if isinstance(value, (bytes, bytearray)) and len(value) >= 2:
+        return bytes(value)
+
+    return None
+
+
+def is_parkside_rain_delay_read(
+    self: TuyaBLESwitch,
+    product: TuyaBLEProductInfo,
+) -> bool:
+    """Report available once the payload is known.
+
+    The switch and the delay share one payload, so neither may be written
+    before the mower has reported the byte the other one owns.
+    """
+    return _parkside_rain_delay(self) is not None
+
+
+def get_parkside_rain_delay(
+    self: TuyaBLESwitch,
+    product: TuyaBLEProductInfo,
+) -> bool | None:
+    """Read the switch from the first byte of the rain delay DP."""
+    payload = _parkside_rain_delay(self)
+
+    return bool(payload[0]) if payload else None
+
+
+def set_parkside_rain_delay(
+    self: TuyaBLESwitch,
+    product: TuyaBLEProductInfo,
+    value: bool,
+) -> None:
+    """Write the switch, keeping the delay held in the second byte."""
+    payload = _parkside_rain_delay(self)
+    if payload is None:
+        return
+
+    datapoint = self._device.datapoints.get_or_create(
+        self._mapping.dp_id,
+        TuyaBLEDataPointType.DT_RAW,
+        b"",
+    )
+    self._hass.create_task(datapoint.set_value(bytes([int(value), payload[1]])))
+
+
 @dataclass
 class TuyaBLECategorySwitchMapping:
     """Models a dict of products and their mappings"""
@@ -234,6 +303,35 @@ mapping: dict[str, TuyaBLECategorySwitchMapping] = {
                     ),
                 ),
             ],
+            "ojrvmfkk": [
+                # Valve 1 (z1) switch - DP 1
+                TuyaBLESwitchMapping(
+                    dp_id=1,
+                    description=SwitchEntityDescription(
+                        key="water_valve_z1",
+                        icon="mdi:valve",
+                        entity_registry_enabled_default=True,
+                    ),
+                ),
+                # Use weather switch - DP 14
+                TuyaBLESwitchMapping(
+                    dp_id=14,
+                    description=SwitchEntityDescription(
+                        key="weather_switch",
+                        icon="mdi:weather-cloudy",
+                        entity_category=EntityCategory.CONFIG,
+                    ),
+                ),
+                # Valve 2 (z2) switch - DP 121
+                TuyaBLESwitchMapping(
+                    dp_id=121,
+                    description=SwitchEntityDescription(
+                        key="water_valve_z2",
+                        icon="mdi:valve",
+                        entity_registry_enabled_default=True,
+                    ),
+                ),
+            ],
             "16wgjvck": [  # Aldi/Ferrex Smart Water Valve
                 TuyaBLESwitchMapping(
                     dp_id=1,
@@ -254,6 +352,16 @@ mapping: dict[str, TuyaBLECategorySwitchMapping] = {
                 ),
                 TuyaBLEWaterValveWeatherSwitchMapping(dp_id=14),
             ],
+            "8t5hebn0": [  # MoistenLand Water Timer
+                TuyaBLESwitchMapping(
+                    dp_id=1,
+                    description=SwitchEntityDescription(
+                        key="water_valve",
+                        icon="mdi:valve",
+                        entity_registry_enabled_default=True,
+                    ),
+                ),
+            ],
             **dict.fromkeys(
                 ["nxquc5lb", "svhikeyq"],
                 [  # Smart water timer - SOP10
@@ -263,35 +371,117 @@ mapping: dict[str, TuyaBLECategorySwitchMapping] = {
             ),
         },
     ),
+    "wkf": TuyaBLECategorySwitchMapping(
+        products={
+            **dict.fromkeys(
+                [
+                    "llflaywg",
+                ],  # Thermostatic Radiator Valve
+                [
+                    TuyaBLESwitchMapping(
+                        dp_id=8,
+                        description=SwitchEntityDescription(
+                            key="window_check",
+                            icon="mdi:window-closed",
+                            entity_category=EntityCategory.CONFIG,
+                        ),
+                    ),
+                    TuyaBLESwitchMapping(
+                        dp_id=10,
+                        description=SwitchEntityDescription(
+                            key="antifreeze",
+                            icon="mdi:snowflake-off",
+                            entity_category=EntityCategory.CONFIG,
+                        ),
+                    ),
+                    TuyaBLESwitchMapping(
+                        dp_id=40,
+                        description=SwitchEntityDescription(
+                            key="child_lock",
+                            icon="mdi:account-lock",
+                            entity_category=EntityCategory.CONFIG,
+                        ),
+                    ),
+                    TuyaBLESwitchMapping(
+                        dp_id=130,
+                        description=SwitchEntityDescription(
+                            key="water_scale_proof",
+                            icon="mdi:water-check",
+                            entity_category=EntityCategory.CONFIG,
+                        ),
+                    ),
+                    TuyaBLESwitchMapping(
+                        dp_id=107,
+                        description=SwitchEntityDescription(
+                            key="programming_mode",
+                            icon="mdi:calendar-edit",
+                            entity_category=EntityCategory.CONFIG,
+                        ),
+                    ),
+                    TuyaBLESwitchMapping(
+                        dp_id=108,
+                        description=SwitchEntityDescription(
+                            key="programming_switch",
+                            icon="mdi:calendar-clock",
+                            entity_category=EntityCategory.CONFIG,
+                        ),
+                    ),
+                ],
+            ),
+        },
+    ),
     "co2bj": TuyaBLECategorySwitchMapping(
         products={
-            "59s19z5m": [  # CO2 Detector
-                TuyaBLESwitchMapping(
-                    dp_id=11,
-                    description=SwitchEntityDescription(
-                        key="carbon_dioxide_severely_exceed_alarm",
-                        icon="mdi:molecule-co2",
-                        entity_category=EntityCategory.CONFIG,
-                        entity_registry_enabled_default=False,
+            **dict.fromkeys(
+                ["59s19z5m", "wmb2xzj6"],  # CO2 Detector
+                [
+                    TuyaBLESwitchMapping(
+                        dp_id=11,
+                        description=SwitchEntityDescription(
+                            key="carbon_dioxide_severely_exceed_alarm",
+                            icon="mdi:molecule-co2",
+                            entity_category=EntityCategory.CONFIG,
+                            entity_registry_enabled_default=False,
+                        ),
+                        bitmap_mask=b"\x01",
                     ),
-                    bitmap_mask=b"\x01",
+                    TuyaBLESwitchMapping(
+                        dp_id=11,
+                        description=SwitchEntityDescription(
+                            key="low_battery_alarm",
+                            icon="mdi:battery-alert",
+                            entity_category=EntityCategory.CONFIG,
+                            entity_registry_enabled_default=False,
+                        ),
+                        bitmap_mask=b"\x02",
+                    ),
+                    TuyaBLESwitchMapping(
+                        dp_id=13,
+                        description=SwitchEntityDescription(
+                            key="carbon_dioxide_alarm_switch",
+                            icon="mdi:molecule-co2",
+                            entity_category=EntityCategory.CONFIG,
+                        ),
+                    ),
+                ],
+            ),
+        },
+    ),
+    "jsq": TuyaBLECategorySwitchMapping(
+        products={
+            "if1nolcm": [
+                TuyaBLESwitchMapping(
+                    dp_id=1,
+                    description=SwitchEntityDescription(
+                        key="switch",
+                        icon="mdi:power",
+                    ),
                 ),
                 TuyaBLESwitchMapping(
-                    dp_id=11,
+                    dp_id=2,
                     description=SwitchEntityDescription(
-                        key="low_battery_alarm",
-                        icon="mdi:battery-alert",
-                        entity_category=EntityCategory.CONFIG,
-                        entity_registry_enabled_default=False,
-                    ),
-                    bitmap_mask=b"\x02",
-                ),
-                TuyaBLESwitchMapping(
-                    dp_id=13,
-                    description=SwitchEntityDescription(
-                        key="carbon_dioxide_alarm_switch",
-                        icon="mdi:molecule-co2",
-                        entity_category=EntityCategory.CONFIG,
+                        key="switch_spray",
+                        icon="mdi:spray",
                     ),
                 ),
             ],
@@ -299,6 +489,23 @@ mapping: dict[str, TuyaBLECategorySwitchMapping] = {
     ),
     "ms": TuyaBLECategorySwitchMapping(
         products={
+            "uyf1ewof": [
+                TuyaBLESwitchMapping(
+                    dp_id=33,
+                    description=SwitchEntityDescription(
+                        key="automatic_lock",
+                        icon="mdi:lock-clock",
+                        entity_category=EntityCategory.CONFIG,
+                    ),
+                ),
+                TuyaBLESwitchMapping(
+                    dp_id=46,
+                    description=SwitchEntityDescription(
+                        key="manual_lock",
+                        icon="mdi:lock-plus",
+                    ),
+                ),
+            ],
             **dict.fromkeys(
                 [
                     "ludzroix",
@@ -338,10 +545,33 @@ mapping: dict[str, TuyaBLECategorySwitchMapping] = {
                 ],
             ),
             "a6nttc41": [TuyaLockMotorStateMapping(dp_id=33)],
+            "0qxp5u7s": [  # Pulido PLD_P130 Smart Lever Lock
+                # DP46 (manual_lock) is not exposed: on this lock it can only
+                # lock (off does nothing). Locking is done by the lock entity.
+                TuyaBLESwitchMapping(
+                    dp_id=33,
+                    description=SwitchEntityDescription(
+                        key="free_passage_mode",
+                        icon="mdi:door-open",
+                        entity_category=EntityCategory.CONFIG,
+                    ),
+                ),
+            ],
         }
     ),
     "szjqr": TuyaBLECategorySwitchMapping(
         products={
+            **dict.fromkeys(
+                ["bo25vaxy"],  # CBF02V2 Finger Robot
+                [
+                    TuyaBLEFingerbotSwitchMapping(
+                        dp_id=1,
+                        is_available=None,
+                        getter=get_inverted_switch,
+                        setter=set_inverted_switch,
+                    ),
+                ],
+            ),
             **dict.fromkeys(
                 ["3yqdo5yt", "xhf790if"],  # CubeTouch 1s and II
                 [
@@ -414,7 +644,7 @@ mapping: dict[str, TuyaBLECategorySwitchMapping] = {
     ),
     "jtmspro": TuyaBLECategorySwitchMapping(
         products={
-            "y2yaegze": [
+            "djrqe0q6": [  # Smart Lock C-014S
                 TuyaBLESwitchMapping(
                     dp_id=33,
                     description=SwitchEntityDescription(
@@ -424,6 +654,33 @@ mapping: dict[str, TuyaBLECategorySwitchMapping] = {
                     ),
                 ),
             ],
+            "dappsdq4": [  # 8052F66 Smart Lock
+                TuyaBLESwitchMapping(
+                    dp_id=33,
+                    description=SwitchEntityDescription(
+                        key="automatic_lock",
+                        icon="mdi:lock-clock",
+                        entity_category=EntityCategory.CONFIG,
+                    ),
+                ),
+            ],
+            **dict.fromkeys(
+                [
+                    "y2yaegze",
+                    "qcrilcpr",
+                    "tkbdvrzr",
+                ],
+                [
+                    TuyaBLESwitchMapping(
+                        dp_id=33,
+                        description=SwitchEntityDescription(
+                            key="automatic_lock",
+                            icon="mdi:lock-clock",
+                            entity_category=EntityCategory.CONFIG,
+                        ),
+                    ),
+                ],
+            ),
             **dict.fromkeys(
                 [
                     "stugc8dl",
@@ -490,7 +747,13 @@ mapping: dict[str, TuyaBLECategorySwitchMapping] = {
     "kg": TuyaBLECategorySwitchMapping(
         products={
             **dict.fromkeys(
-                ["mknd4lci", "riecov42", "bs3ubslo", "gnpbj0bq"],  # Fingerbot Plus
+                [
+                    "mknd4lci",
+                    "riecov42",
+                    "bs3ubslo",
+                    "gnpbj0bq",
+                    "6jcvqwh0",
+                ],  # Fingerbot Plus
                 [
                     TuyaBLEFingerbotSwitchMapping(dp_id=1),
                     TuyaBLEReversePositionsMapping(dp_id=104),
@@ -596,17 +859,20 @@ mapping: dict[str, TuyaBLECategorySwitchMapping] = {
     ),
     "wsdcg": TuyaBLECategorySwitchMapping(
         products={
-            "ojzlzzsw": [  # Soil moisture sensor
-                TuyaBLESwitchMapping(
-                    dp_id=21,
-                    description=SwitchEntityDescription(
-                        key="switch",
-                        icon="mdi:thermometer",
-                        entity_category=EntityCategory.CONFIG,
-                        entity_registry_enabled_default=False,
+            **dict.fromkeys(
+                ["ojzlzzsw"],  # Soil moisture sensor
+                [
+                    TuyaBLESwitchMapping(
+                        dp_id=21,
+                        description=SwitchEntityDescription(
+                            key="switch",
+                            icon="mdi:thermometer",
+                            entity_category=EntityCategory.CONFIG,
+                            entity_registry_enabled_default=False,
+                        ),
                     ),
-                ),
-            ],
+                ],
+            ),
         },
     ),
     "ggq": TuyaBLECategorySwitchMapping(
@@ -626,6 +892,7 @@ mapping: dict[str, TuyaBLECategorySwitchMapping] = {
                     "qycalacn",
                     "fnlw6npo",
                     "jjqi2syk",
+                    "jntxv3q4",
                 ],  # Irrigation computer - dual outlet
                 [
                     TuyaBLESwitchMapping(
@@ -654,6 +921,8 @@ mapping: dict[str, TuyaBLECategorySwitchMapping] = {
                 [
                     "ajrhf1aj",
                     "z5ztlw3k",
+                    "vllfabvs",
+                    "fay1puxy",
                 ],
                 [  # PARKSIDE Smart battery
                     TuyaBLESwitchMapping(
@@ -717,7 +986,7 @@ mapping: dict[str, TuyaBLECategorySwitchMapping] = {
             ),
         },
     ),
-    "cxjmb": TuyaBLECategorySwitchMapping(
+    "ccjqr": TuyaBLECategorySwitchMapping(
         products={
             "pnxl0r3l": [  # Window Cleaner Robot
                 TuyaBLESwitchMapping(
@@ -738,6 +1007,100 @@ mapping: dict[str, TuyaBLECategorySwitchMapping] = {
                 ),
             ],
         },
+    ),
+    "gcj": TuyaBLECategorySwitchMapping(
+        products={
+            "9hdajpiw": [
+                # Generic Tuya vacuum switch, superseded by DP 115 on this
+                # mower, so it is disabled by default.
+                TuyaBLESwitchMapping(
+                    dp_id=2,  # switch_go
+                    dp_type=TuyaBLEDataPointType.DT_BOOL,
+                    description=SwitchEntityDescription(
+                        key="switch_go",
+                        icon="mdi:mower",
+                        entity_registry_enabled_default=False,
+                    ),
+                ),
+                TuyaBLESwitchMapping(
+                    dp_id=139,  # RainTimedelay, the switch in its first byte
+                    dp_type=TuyaBLEDataPointType.DT_RAW,
+                    description=SwitchEntityDescription(
+                        key="rain_delay",
+                        icon="mdi:weather-rainy",
+                        entity_category=EntityCategory.CONFIG,
+                    ),
+                    getter=get_parkside_rain_delay,
+                    setter=set_parkside_rain_delay,
+                    is_available=is_parkside_rain_delay_read,
+                ),
+                TuyaBLESwitchMapping(
+                    dp_id=104,  # MachineRainMode
+                    description=SwitchEntityDescription(
+                        key="rain_mode",
+                        icon="mdi:weather-pouring",
+                        entity_category=EntityCategory.CONFIG,
+                    ),
+                ),
+                TuyaBLESwitchMapping(
+                    dp_id=118,  # HedgehogPROT
+                    description=SwitchEntityDescription(
+                        key="hedgehog_protection",
+                        icon="mdi:paw",
+                        entity_category=EntityCategory.CONFIG,
+                    ),
+                ),
+                TuyaBLESwitchMapping(
+                    dp_id=121,  # backwardbladestop
+                    description=SwitchEntityDescription(
+                        key="backward_blade_stop",
+                        icon="mdi:saw-blade",
+                        entity_category=EntityCategory.CONFIG,
+                    ),
+                ),
+            ],
+        },
+    ),
+    "mt": TuyaBLECategorySwitchMapping(
+        products={},
+        mapping=[  # Smart toilet / bidet seat (e.g. TopToilet Luxe Silver Connect V2)
+            TuyaBLESwitchMapping(
+                dp_id=1,
+                description=SwitchEntityDescription(
+                    key="switch",
+                    icon="mdi:power",
+                ),
+            ),
+            TuyaBLESwitchMapping(
+                dp_id=6,
+                description=SwitchEntityDescription(
+                    key="deodorization",
+                    icon="mdi:air-filter",
+                ),
+            ),
+            TuyaBLESwitchMapping(
+                dp_id=8,
+                description=SwitchEntityDescription(
+                    key="night_light",
+                    icon="mdi:lightbulb-night",
+                ),
+            ),
+            TuyaBLESwitchMapping(
+                dp_id=10,
+                description=SwitchEntityDescription(
+                    key="economy_mode",
+                    icon="mdi:leaf",
+                ),
+            ),
+            TuyaBLESwitchMapping(
+                dp_id=11,
+                description=SwitchEntityDescription(
+                    key="auto_lid",
+                    icon="mdi:toilet",
+                    entity_category=EntityCategory.CONFIG,
+                ),
+            ),
+        ],
     ),
 }
 

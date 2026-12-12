@@ -89,7 +89,8 @@ class TuyaBLEProductInfo:
     fingerbot: TuyaBLEFingerbotInfo | None = None
     watervalve: TuyaBLEWaterValveInfo | None = None
     blelock: TuyaBLELockInfo | None = None
-    lock: int = 0
+    lock: int | None = None
+    model: str | None = None
 
 
 class TuyaBLEEntity(CoordinatorEntity):
@@ -166,10 +167,12 @@ class TuyaBLEEntity(CoordinatorEntity):
                         int_value = 0
                         values = self.device.function[code].values
                         if isinstance(values, dict):
-                            range = values.get("range")
-                            if isinstance(range, list):
+                            values_range = values.get("range")
+                            if isinstance(values_range, list):
                                 int_value = (
-                                    range.index(value) if value in range else None
+                                    values_range.index(value)
+                                    if value in values_range
+                                    else None
                                 )
                         self.send_dp_value(
                             code, TuyaBLEDataPointType.DT_ENUM, int_value
@@ -291,10 +294,37 @@ class TuyaBLECoordinator(DataUpdateCoordinator[None]):
 
     @property
     def connected(self) -> bool:
+        if not self._device.keep_connection:
+            # On-demand mode: the link is dropped on purpose between commands,
+            # so availability follows "has been reached", not "is connected".
+            return self._device.reachable
         return not self._disconnected
 
     @callback
+    def async_update_device_info(self) -> None:
+        """Synchronize version metadata once it has been read over BLE."""
+        device = self._device
+        sw_version = _get_software_version(device)
+        hw_version = device.hardware_version
+        if sw_version is None and not hw_version:
+            return
+
+        registry = dr.async_get(self.hass)
+        entry = registry.async_get_device(identifiers={(DOMAIN, device.address)})
+        if entry is None:
+            return
+
+        changes = {}
+        if sw_version is not None and entry.sw_version != sw_version:
+            changes["sw_version"] = sw_version
+        if hw_version and entry.hw_version != hw_version:
+            changes["hw_version"] = hw_version
+        if changes:
+            registry.async_update_device(entry.id, **changes)
+
+    @callback
     def _async_handle_connect(self) -> None:
+        self.async_update_device_info()
         self.last_updates = None
         if self._unsub_disconnect is not None:
             self._unsub_disconnect()
@@ -361,8 +391,23 @@ class TuyaBLECategoryInfo:
 devices_database: dict[str, TuyaBLECategoryInfo]= {
     "co2bj": TuyaBLECategoryInfo(
         products={
-            "59s19z5m": TuyaBLEProductInfo(  # device product_id
-                name="CO2 Detector",
+            **dict.fromkeys(
+                ["59s19z5m", "wmb2xzj6"],  # device product_id
+                TuyaBLEProductInfo(
+                    name="CO2 Detector",
+                ),
+            ),
+        },
+    ),
+    "wkf": TuyaBLECategoryInfo(
+        products={
+            **dict.fromkeys(
+                [
+                    "llflaywg",
+                ],  # device product_id
+                TuyaBLEProductInfo(
+                    name="Thermostatic Radiator Valve",
+                ),
             ),
         },
     ),
@@ -380,6 +425,11 @@ devices_database: dict[str, TuyaBLECategoryInfo]= {
     ),
     "ms": TuyaBLECategoryInfo(
         products={
+            "uyf1ewof": TuyaBLEProductInfo(
+                name="Securosmart lock",
+                manufacturer="Example Product",
+                lock=1,
+            ),
             **dict.fromkeys(
                 [
                     "ludzroix",
@@ -422,10 +472,30 @@ devices_database: dict[str, TuyaBLECategoryInfo]= {
                 manufacturer="Foxgard",
                 lock=1,
             ),
+            "kpn4zaf7": TuyaBLEProductInfo(
+                name="Invisible induction lock",
+                manufacturer="BSTUOKEY",
+                lock=1,
+            ),
+            "wgv4haro": TuyaBLEProductInfo(
+                name="Guard Dog Security Smart Lock",
+                manufacturer="Guard Dog Security",
+                lock=1,
+            ),
+            "0qxp5u7s": TuyaBLEProductInfo(
+                name="Pulido PLD_P130 Smart Lever Lock",
+                lock=1,
+            ),
         },
     ),
     "dcb": TuyaBLECategoryInfo(
         products={
+            **dict.fromkeys(
+                ["vllfabvs"],
+                TuyaBLEProductInfo(  # device product_id
+                    name="PARKSIDE Smart battery 4Ah",
+                ),
+            ),
             **dict.fromkeys(
                 ["z5ztlw3k"],
                 TuyaBLEProductInfo(  # device product_id
@@ -438,11 +508,26 @@ devices_database: dict[str, TuyaBLECategoryInfo]= {
                     name="PARKSIDE Smart battery 8Ah",
                 ),
             ),
+            **dict.fromkeys(
+                ["fay1puxy"],
+                TuyaBLEProductInfo(  # device product_id
+                    name="PARKSIDE Smart battery 12Ah",
+                ),
+            ),
         },
     ),
     "jtmspro": TuyaBLECategoryInfo(
         products={
-            "y2yaegze": TuyaBLEProductInfo(name="Drawer Lock CTL20H", lock=1),
+            **dict.fromkeys(
+                [
+                    "y2yaegze",
+                    "qcrilcpr",
+                ],
+                TuyaBLEProductInfo(name="Drawer Lock CTL20H", lock=1),
+            ),
+            # CTL20 SmartLock: CTL20H datapoints, but no manual_lock or
+            # lock_motor_state, so it gets a DP71 unlock button, not a lock.
+            "tkbdvrzr": TuyaBLEProductInfo(name="Drawer Lock CTL20"),
             "hc7n0urm": TuyaBLEProductInfo(  # device product_id
                 name="A1 Ultra-JM",
             ),
@@ -455,6 +540,9 @@ devices_database: dict[str, TuyaBLECategoryInfo]= {
             "z7lj676i": TuyaBLEProductInfo(name="Smart Cylinder Lock", lock=1),
             "hs21i377": TuyaBLEProductInfo(name="Smart Cylinder Lock"),
             "kholoaew": TuyaBLEProductInfo(name="Smart Lock"),
+            "2hmqh0ty": TuyaBLEProductInfo(name="EL605A Knob Lock", lock=1),
+            "djrqe0q6": TuyaBLEProductInfo(name="Smart Lock C-014S", lock=1),
+            "dappsdq4": TuyaBLEProductInfo(name="8052F66 Smart Lock", lock=1),
             "pyawczjj": TuyaBLEProductInfo(name="CS-9 Smart Fingerprint Lock", lock=1),
             "yfqp0shy": TuyaBLEProductInfo(
                 name="Gainsborough Liberty BLE Lock (GGC01HA)", lock=1
@@ -468,6 +556,20 @@ devices_database: dict[str, TuyaBLECategoryInfo]= {
     ),
     "szjqr": TuyaBLECategoryInfo(
         products={
+            **dict.fromkeys(
+                ["bo25vaxy"],  # CBF02V2 Finger Robot
+                TuyaBLEProductInfo(
+                    name="Finger Robot CBF02V2",
+                    fingerbot=TuyaBLEFingerbotInfo(
+                        switch=1,
+                        mode=2,
+                        up_position=4,
+                        down_position=5,
+                        hold_time=3,
+                        reverse_positions=0,
+                    ),
+                ),
+            ),
             "3yqdo5yt": TuyaBLEProductInfo(  # device product_id
                 name="CUBETOUCH 1s",
                 fingerbot=TuyaBLEFingerbotInfo(
@@ -553,7 +655,13 @@ devices_database: dict[str, TuyaBLECategoryInfo]= {
     "kg": TuyaBLECategoryInfo(
         products={
             **dict.fromkeys(
-                ["mknd4lci", "riecov42", "bs3ubslo", "gnpbj0bq"],  # device product_ids
+                [
+                    "mknd4lci",
+                    "riecov42",
+                    "bs3ubslo",
+                    "gnpbj0bq",
+                    "6jcvqwh0",
+                ],  # device product_ids
                 TuyaBLEProductInfo(
                     name="Fingerbot Plus",
                     fingerbot=TuyaBLEFingerbotInfo(
@@ -584,6 +692,22 @@ devices_database: dict[str, TuyaBLECategoryInfo]= {
                 TuyaBLEProductInfo(
                     name="Thermostatic Radiator Valve",
                 ),
+            ),
+        },
+    ),
+    "qn": TuyaBLECategoryInfo(
+        products={
+            # Parking diesel heater
+            # - 1  switch            (bool)
+            # - 2  temp_set          (value, 0-40 C)
+            # - 3  temp_current      (value, -20-300 C) heat exchanger, not room
+            # - 4  mode              (enum: smart, auto)
+            # - 5  level             (enum: 1-5, cloud allows setting 1-3)
+            # - 11 work_state        (enum: heating)
+            # - 13 temp_unit_convert (enum: c, f)
+            "vmdizama": TuyaBLEProductInfo(
+                name="Diesel Heater",
+                manufacturer="MaXpeedingRods",
             ),
         },
     ),
@@ -667,13 +791,24 @@ devices_database: dict[str, TuyaBLECategoryInfo]= {
             "ldcdnigc": TuyaBLEProductInfo(
                 name="ZX-7378 Smart Irrigation Controller",
             ),
+            "ojrvmfkk": TuyaBLEProductInfo(
+                name="Unistyle WT-04W Water Timer",
+                manufacturer="Unistyle",
+            ),
             "tqzkwarw": TuyaBLEProductInfo(
                 name="HCT-611 Water Timer",
+            ),
+            "8t5hebn0": TuyaBLEProductInfo(
+                name="MoistenLand Water Timer",
+                manufacturer="MoistenLand",
             ),
         },
     ),
     "ggq": TuyaBLECategoryInfo(
         products={
+            "jntxv3q4": TuyaBLEProductInfo(
+                name="YZD02B dual irrigation timer",
+            ),
             **dict.fromkeys(
                 ["6pahkcau", "hfgdqhho"],  # PPB A1  # SGW08  # device product_id
                 TuyaBLEProductInfo(
@@ -702,17 +837,35 @@ devices_database: dict[str, TuyaBLECategoryInfo]= {
             name="Lights",
         ),
     ),
+    "dj": TuyaBLECategoryInfo(
+        products={
+            "bpqbwf8y": TuyaBLEProductInfo(
+                name="LED BULB B509Z2",
+            ),
+            "c2twgywo": TuyaBLEProductInfo(
+                name="BS64 Stair Light Controller",
+                manufacturer="MiBoxer",
+            ),
+        },
+    ),
     "cl": TuyaBLECategoryInfo(
         products={
             **dict.fromkeys(
-                ["4pbr8eig", "vlwf3ud6"], TuyaBLEProductInfo(name="Blind Controller")
+                ["4pbr8eig", "vlwf3ud6", "ousymtkt"],
+                TuyaBLEProductInfo(name="Blind Controller"),
             ),
             "kcy0x4pi": TuyaBLEProductInfo(name="Curtain Controller"),
+            "cq7xquhj": TuyaBLEProductInfo(name="Curtain Robot"),
             "dy4dh1q0": TuyaBLEProductInfo(name="AOK AM24 Venetian Blinds Motor"),
             "v3fzfd2y": TuyaBLEProductInfo(name="AOK AM25 Roller Blinds Motor"),
+            "dmpnppa5": TuyaBLEProductInfo(
+                name="A-OK AM25A Roller Blind Motor",
+                manufacturer="A-OK",
+                model="AM25A",
+            ),
         }
     ),
-    "cxjmb": TuyaBLECategoryInfo(
+    "ccjqr": TuyaBLECategoryInfo(
         products={
             "pnxl0r3l": TuyaBLEProductInfo(
                 name="Window Cleaner Robot",
@@ -721,6 +874,12 @@ devices_database: dict[str, TuyaBLECategoryInfo]= {
     ),
     "zwjcy": TuyaBLECategoryInfo(
         products={
+            "gpkyrocn": TuyaBLEProductInfo(
+                name="Soil moisture sensor",
+            ),
+            "gvygg3m8": TuyaBLEProductInfo(
+                name="Smartlife Plant Sensor SGS01",
+            ),
             "jabotj1z": TuyaBLEProductInfo(
                 name="SRB-PM01 Soil Moisture Sensor",
             ),
@@ -732,6 +891,37 @@ devices_database: dict[str, TuyaBLECategoryInfo]= {
                 name="RESTMO BT Water Meter",
             ),
         },
+    ),
+    "jsq": TuyaBLECategoryInfo(
+        products={
+            "if1nolcm": TuyaBLEProductInfo(
+                name="DT-T2190A Aroma Diffuser",
+                manufacturer="Dituo",
+            ),
+        },
+    ),
+    "gcj": TuyaBLECategoryInfo(
+        products={
+            "9hdajpiw": TuyaBLEProductInfo(  # device product_id
+                name="Robot Mower PAMRC 250 A1 (BT) City",
+            ),
+        },
+    ),
+    "swtz": TuyaBLECategoryInfo(
+        products={
+            "iv13iqhf": TuyaBLEProductInfo(  # device product_id
+                name="GRILLMEISTER Bluetooth Cooking Thermometer",
+            ),
+            "3rzngbyy": TuyaBLEProductInfo(  # GTGT 2.4 A2 / BBQ-SHUNKANG
+                name="GRILLMEISTER Grill Thermometer",
+            ),
+        },
+    ),
+    "mt": TuyaBLECategoryInfo(
+        products={},
+        info=TuyaBLEProductInfo(
+            name="Smart Toilet",
+        ),
     ),
 }
 
@@ -781,6 +971,12 @@ async def get_device_readable_name(
     return "%s %s" % (discovery_info.device.name, short_address)
 
 
+def _get_software_version(device: TuyaBLEDevice) -> str | None:
+    if device.device_version and device.protocol_version:
+        return f"{device.device_version} (protocol {device.protocol_version})"
+    return None
+
+
 def get_device_info(device: TuyaBLEDevice) -> DeviceInfo | None:
     product_info = None
     if device.category and device.product_id:
@@ -792,14 +988,15 @@ def get_device_info(device: TuyaBLEDevice) -> DeviceInfo | None:
         product_name = device.name
     result = DeviceInfo(
         connections={(dr.CONNECTION_BLUETOOTH, device.address)},
-        hw_version=device.hardware_version,
         identifiers={(DOMAIN, device.address)},
         manufacturer=(
             product_info.manufacturer if product_info else DEVICE_DEF_MANUFACTURER
         ),
         model=("%s (%s)")
         % (
-            device.product_model or product_name,
+            (product_info.model if product_info else None)
+            or device.product_model
+            or product_name,
             device.product_id,
         ),
         name=("%s %s")
@@ -807,10 +1004,9 @@ def get_device_info(device: TuyaBLEDevice) -> DeviceInfo | None:
             product_name,
             get_short_address(device.address),
         ),
-        sw_version=("%s (protocol %s)")
-        % (
-            device.device_version,
-            device.protocol_version,
-        ),
     )
+    if device.hardware_version:
+        result["hw_version"] = device.hardware_version
+    if (sw_version := _get_software_version(device)) is not None:
+        result["sw_version"] = sw_version
     return result

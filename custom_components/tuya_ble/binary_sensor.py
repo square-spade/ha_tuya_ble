@@ -42,6 +42,13 @@ def _bitmap_value_to_int(value: bytes | bytearray | int) -> int:
     return int(value)
 
 
+def machine_error_getter(self: TuyaBLEBinarySensor) -> None:
+    """Report a problem while any bit of the machine error bitmap is set."""
+    datapoint = self._device.datapoints[self._mapping.dp_id]
+    if datapoint and datapoint.value is not None:
+        self._attr_is_on = _bitmap_value_to_int(datapoint.value) != 0
+
+
 def door_status_getter(self: TuyaBLEBinarySensor) -> None:
     datapoint = self._device.datapoints[self._mapping.dp_id]
     if datapoint and datapoint.value is not None:
@@ -83,6 +90,8 @@ mapping: dict[str, TuyaBLECategoryBinarySensorMapping] = {
                 [
                     "ajrhf1aj",
                     "z5ztlw3k",
+                    "vllfabvs",
+                    "fay1puxy",
                 ],  # PARKSIDE Smart battery
                 [
                     TuyaBLEBinarySensorMapping(
@@ -92,6 +101,26 @@ mapping: dict[str, TuyaBLECategoryBinarySensorMapping] = {
                             icon="mdi:rotate-3d-variant",
                         ),
                     ),
+                ],
+            ),
+        },
+    ),
+    "wkf": TuyaBLECategoryBinarySensorMapping(
+        products={
+            **dict.fromkeys(
+                [
+                    "llflaywg",
+                ],
+                [  # Thermostatic Radiator Valve
+                    TuyaBLEBinarySensorMapping(
+                        dp_id=105,
+                        description=BinarySensorEntityDescription(
+                            key="battery",
+                            # icon="mdi:battery-alert",
+                            device_class=BinarySensorDeviceClass.BATTERY,
+                            entity_category=EntityCategory.DIAGNOSTIC,
+                        ),
+                    )
                 ],
             ),
         },
@@ -120,6 +149,23 @@ mapping: dict[str, TuyaBLECategoryBinarySensorMapping] = {
     ),
     "ms": TuyaBLECategoryBinarySensorMapping(
         products={
+            "uyf1ewof": [
+                TuyaBLEBinarySensorMapping(
+                    dp_id=47,
+                    description=BinarySensorEntityDescription(
+                        key="lock_motor_state",
+                        entity_category=EntityCategory.DIAGNOSTIC,
+                    ),
+                ),
+                TuyaBLEBinarySensorMapping(
+                    dp_id=22,
+                    description=BinarySensorEntityDescription(
+                        key="hijack",
+                        device_class=BinarySensorDeviceClass.TAMPER,
+                        entity_category=EntityCategory.DIAGNOSTIC,
+                    ),
+                ),
+            ],
             # TODO: Review how many of these are better off as a switch only?
             **dict.fromkeys(
                 [
@@ -142,6 +188,26 @@ mapping: dict[str, TuyaBLECategoryBinarySensorMapping] = {
     ),
     "sfkzq": TuyaBLECategoryBinarySensorMapping(
         products={
+            "8t5hebn0": [  # MoistenLand Water Timer
+                TuyaBLEBinarySensorMapping(
+                    dp_id=4,
+                    description=BinarySensorEntityDescription(
+                        key="fault",
+                        device_class=BinarySensorDeviceClass.PROBLEM,
+                        entity_category=EntityCategory.DIAGNOSTIC,
+                    ),
+                    getter=lambda sensor: setattr(
+                        sensor,
+                        "_attr_is_on",
+                        bool(
+                            _bitmap_value_to_int(sensor._device.datapoints[4].value)
+                            if sensor._device.datapoints[4]
+                            and sensor._device.datapoints[4].value is not None
+                            else False
+                        ),
+                    ),
+                ),
+            ],
             "ldcdnigc": [
                 TuyaBLEBinarySensorMapping(
                     dp_id=1,
@@ -224,6 +290,16 @@ mapping: dict[str, TuyaBLECategoryBinarySensorMapping] = {
     ),
     "jtmspro": TuyaBLECategoryBinarySensorMapping(
         products={
+            "djrqe0q6": [  # Smart Lock C-014S
+                TuyaBLEBinarySensorMapping(
+                    dp_id=47,
+                    description=BinarySensorEntityDescription(
+                        key="lock_motor_state",
+                        device_class=BinarySensorDeviceClass.LOCK,
+                        entity_category=EntityCategory.DIAGNOSTIC,
+                    ),
+                ),
+            ],
             **dict.fromkeys(
                 [
                     "stugc8dl",
@@ -313,7 +389,7 @@ mapping: dict[str, TuyaBLECategoryBinarySensorMapping] = {
     #         ],
     #     }
     # ),
-    "cxjmb": TuyaBLECategoryBinarySensorMapping(
+    "ccjqr": TuyaBLECategoryBinarySensorMapping(
         products={
             "pnxl0r3l": [  # Window Cleaner Robot - fault bitmap (DP11)
                 TuyaBLEBinarySensorMapping(
@@ -333,6 +409,54 @@ mapping: dict[str, TuyaBLECategoryBinarySensorMapping] = {
                             if sensor._device.datapoints[11]
                             else False
                         ),
+                    ),
+                ),
+            ],
+        },
+    ),
+    "jsq": TuyaBLECategoryBinarySensorMapping(
+        products={
+            "if1nolcm": [
+                TuyaBLEBinarySensorMapping(
+                    dp_id=12,
+                    description=BinarySensorEntityDescription(
+                        key="fault",
+                        device_class=BinarySensorDeviceClass.PROBLEM,
+                        entity_category=EntityCategory.DIAGNOSTIC,
+                    ),
+                    getter=lambda sensor: setattr(
+                        sensor,
+                        "_attr_is_on",
+                        bool(
+                            _bitmap_value_to_int(sensor._device.datapoints[12].value)
+                            if sensor._device.datapoints[12]
+                            else False
+                        ),
+                    ),
+                ),
+            ],
+        },
+    ),
+    "gcj": TuyaBLECategoryBinarySensorMapping(
+        products={
+            "9hdajpiw": [
+                TuyaBLEBinarySensorMapping(
+                    dp_id=102,  # MachineError
+                    description=BinarySensorEntityDescription(
+                        key="machine_problem",
+                        device_class=BinarySensorDeviceClass.PROBLEM,
+                        entity_category=EntityCategory.DIAGNOSTIC,
+                    ),
+                    getter=machine_error_getter,
+                ),
+                TuyaBLEBinarySensorMapping(
+                    dp_id=116,  # MachineCover
+                    dp_type=TuyaBLEDataPointType.DT_BOOL,
+                    description=BinarySensorEntityDescription(
+                        key="machine_cover",
+                        device_class=BinarySensorDeviceClass.OPENING,
+                        entity_category=EntityCategory.DIAGNOSTIC,
+                        entity_registry_enabled_default=False,
                     ),
                 ),
             ],

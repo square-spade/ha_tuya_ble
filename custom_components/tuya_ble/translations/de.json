@@ -6,7 +6,24 @@
         "error": {
             "device_not_registered": "Gerät ist nicht in der Tuya-Cloud registriert",
             "invalid_auth": "Ungültige Authentifizierung",
-            "login_error": "Anmeldefehler ({code}): {msg}"
+            "mobile_account_locked": "Das Tuya-Konto ist vorübergehend gesperrt",
+            "mobile_captcha_required": "Tuya verlangt ein interaktives Captcha. Gib die Gerätezugangsdaten manuell ein.",
+            "mobile_credentials_required": "Die automatische Ermittlung der Zugangsdaten ist fehlgeschlagen. Gib die Gerätezugangsdaten manuell ein.",
+            "mobile_device_not_found": "Das ausgewählte Gerät wurde im Konto der mobilen Anwendung nicht gefunden",
+            "mobile_endpoint_unsupported": "Die ausgewählte mobile Anwendung unterstützt die Passwortanmeldung nicht mehr. Gib die Gerätezugangsdaten manuell ein.",
+            "mobile_identity_mismatch": "Die mobilen Zugangsdaten stimmen nicht mit dem von Tuya IoT zurückgegebenen Gerät überein",
+            "mobile_invalid_auth": "Das Konto oder Passwort der mobilen Anwendung wurde abgelehnt",
+            "mobile_invalid_credentials": "Die mobile Anwendung hat unvollständige oder ungültige Geräteschlüssel zurückgegeben",
+            "mobile_mfa_required": "Tuya verlangt eine Mehrfaktor-Authentifizierung. Gib die Gerätezugangsdaten manuell ein.",
+            "mobile_profile_expired": "Das integrierte Profil der mobilen Anwendung wird von Tuya nicht mehr akzeptiert",
+            "mobile_transport_error": "Der mobile Tuya-Dienst ist nicht erreichbar",
+            "login_error": "Anmeldefehler ({code}): {msg}",
+            "invalid_uuid": "UUID sieht ungültig aus",
+            "invalid_local_key": "Local Key sieht ungültig aus (mindestens 6 Zeichen)",
+            "invalid_device_id": "Device ID ist erforderlich",
+            "invalid_product_id": "Product ID ist erforderlich",
+            "invalid_category": "Kategorie ist erforderlich",
+            "invalid_ble_unlock_check": "Ungültige BLE-Öffnungsprüfung"
         },
         "flow_title": "{name}",
         "step": {
@@ -20,11 +37,42 @@
                 "data": {
                     "access_id": "Tuya IoT Access ID",
                     "access_secret": "Tuya IoT Access Secret",
+                    "sec_key": "Tuya BLE SecKey (optional)",
                     "country_code": "Land",
                     "password": "Passwort",
                     "username": "Konto"
                 },
                 "description": "Tuya BLE erfordert das Abrufen des Verschlüsselungsschlüssels aus der Tuya-Cloud. Fast alle Geräte müssen während der Einrichtung nur einmal auf die Cloud zugreifen.\n\nInformationen zum Abrufen der Cloud-Anmeldeinformationen finden Sie in der Dokumentation zur Tuya-Integration unter {url}\n\nGeben Sie Ihre Tuya-Zugangsdaten ein."
+            },
+            "mobile_app": {
+                "title": "Mobile Anwendung",
+                "description": "Die Tuya-IoT-Cloud hat keinen Sicherheitsschlüssel zurückgegeben. Wähle das Anwendungskonto aus, dem dieses Gerät gehört, damit Home Assistant das vollständige Schlüsselpaar einmalig abrufen kann.",
+                "data": {
+                    "mobile_app": "Anwendung"
+                }
+            },
+            "user": {
+                "title": "Tuya BLE",
+                "description": "Wie sollen die Gerätedaten (Device ID, UUID, Local Key) beschafft werden?",
+                "menu_options": {
+                    "login": "Aus der Tuya-IoT-Cloud abrufen (empfohlen bei Ersteinrichtung)",
+                    "manual": "Manuell eingeben (kein Cloud-Zugriff nötig)"
+                }
+            },
+            "manual": {
+                "title": "Manuelle Zugangsdaten",
+                "description": "Zugangsdaten des Tuya-BLE-Geräts eingeben. Sie stammen z. B. aus einer früheren Einrichtung (`.storage/core.config_entries`, Abschnitt `options` des Eintrags) oder aus der Tuya IoT Platform. Während Home Assistant mit dem Gerät spricht, darf es nicht mit einem Handy oder Tuya-Gateway verbunden sein.",
+                "data": {
+                    "address": "Tuya-BLE-Gerät",
+                    "uuid": "UUID (z. B. tuya2a3142…)",
+                    "local_key": "Local Key",
+                    "sec_key": "Security Key (nur neuere BLE-Geräte, optional)",
+                    "device_id": "Device ID",
+                    "product_id": "Product ID (z. B. neq16kgd)",
+                    "category": "Kategorie (z. B. szjqr für Fingerbots)",
+                    "device_name": "Gerätename (optional)",
+                    "ble_unlock_check": "BLE-Öffnungsprüfung (nur dappsdq4/tkbdvrzr, optional)"
+                }
             }
         }
     },
@@ -50,9 +98,18 @@
             },
             "sensor_fault": {
                 "name": "Sensorfehler"
+            },
+            "machine_problem": {
+                "name": "Problem"
+            },
+            "machine_cover": {
+                "name": "Abdeckung"
             }
         },
         "button": {
+            "invert_switch_status": {
+                "name": "Schalterstatus umkehren"
+            },
             "push": {
                 "name": "Drücken"
             },
@@ -61,6 +118,36 @@
             },
             "bluetooth_unlock": {
                 "name": "Entriegeln"
+            },
+            "start_mowing": {
+                "name": "Mähen starten"
+            },
+            "pause_work": {
+                "name": "Pause"
+            },
+            "cancel_work": {
+                "name": "Auftrag abbrechen"
+            },
+            "start_return_station": {
+                "name": "Zur Ladestation"
+            },
+            "continue_work": {
+                "name": "Auftrag fortsetzen"
+            },
+            "edge_mowing": {
+                "name": "Kantenmähen"
+            },
+            "clear_schedule": {
+                "name": "Zeitplan löschen"
+            },
+            "refresh_schedule": {
+                "name": "Zeitplan aktualisieren"
+            },
+            "refresh_zones": {
+                "name": "Zonen aktualisieren"
+            },
+            "clear_zones": {
+                "name": "Zonen löschen"
             }
         },
         "event": {
@@ -68,7 +155,15 @@
                 "name": "Ereignis"
             }
         },
+        "lawn_mower": {
+            "lawn_mower": {
+                "name": "Mähroboter"
+            }
+        },
         "number": {
+            "auto_lock_time": {
+                "name": "Automatische Verriegelungsverzögerung"
+            },
             "ble_unlock_check": {
                 "name": "Entriegeln"
             },
@@ -79,7 +174,7 @@
                 "name": "Alarmstufe"
             },
             "countdown": {
-                "name": "Bewässerungsdauer"
+                "name": "Countdown"
             },
             "countdown_duration": {
                 "name": "Bewässerungsdauer"
@@ -116,11 +211,50 @@
             },
             "up_position": {
                 "name": "Obere Position"
+            },
+            "work_time": {
+                "name": "Laufzeit"
+            },
+            "rain_delay_time": {
+                "name": "Regenverzögerungsdauer"
+            },
+            "step_time": {
+                "name": "Stufenzeit"
+            },
+            "off_delay": {
+                "name": "Ausschaltverzögerung"
             }
         },
         "select": {
+            "cover_motor_direction": {
+                "name": "Motorrichtung",
+                "state": {
+                    "forward": "Vorwärts",
+                    "back": "Rückwärts"
+                }
+            },
+            "cover_running_mode": {
+                "name": "Motorbetriebsart",
+                "state": {
+                    "continuous": "Dauerbetrieb",
+                    "micro_adjust": "Feineinstellung"
+                }
+            },
             "beep_volume": {
-                "name": "Lautstärke sperren"
+                "name": "Lautstärke sperren",
+                "state": {
+                    "mute": "Stumm",
+                    "low": "Niedrig",
+                    "normal": "Normal",
+                    "high": "Hoch"
+                }
+            },
+            "unlock_switch": {
+                "name": "Doppelte Verifizierung",
+                "state": {
+                    "single_unlock": "Einzelentsperrung",
+                    "combination": "Kombination"
+                }
             },
             "language": {
                 "name": "Schloss-Sprache"
@@ -128,13 +262,37 @@
             "fingerbot_mode": {
                 "name": "Modus",
                 "state": {
+                    "click": "Klick",
                     "program": "Programm",
                     "push": "Drücken",
                     "switch": "Schalter"
                 }
             },
             "weather_delay": {
-                "name": "Wetterverzögerung"
+                "name": "Wetterverzögerung",
+                "state": {
+                    "cancel": "Abbrechen",
+                    "1day": "1 Tag",
+                    "2day": "2 Tage",
+                    "3day": "3 Tage",
+                    "4day": "4 Tage",
+                    "5day": "5 Tage",
+                    "6day": "6 Tage",
+                    "7day": "7 Tage"
+                }
+            },
+            "weather": {
+                "name": "Wetter",
+                "state": {
+                    "sunny": "Sonnig",
+                    "rainy": "Regnerisch"
+                }
+            },
+            "weather_delay_z1": {
+                "name": "Wetterverzögerung - Zone 1"
+            },
+            "weather_delay_z2": {
+                "name": "Wetterverzögerung - Zone 2"
             },
             "smart_weather": {
                 "name": "Intelligentes Wetter"
@@ -148,6 +306,99 @@
             },
             "temperature_unit": {
                 "name": "Temperatureinheit"
+            },
+            "mode": {
+                "name": "Reinigungsmodus",
+                "state": {
+                    "smart": "Smart",
+                    "z_mode": "Z-Modus",
+                    "n_mode": "N-Modus",
+                    "edge": "Kante",
+                    "spot": "Punkt"
+                }
+            },
+            "direction_control": {
+                "name": "Richtung",
+                "state": {
+                    "forward": "Vorwärts",
+                    "backward": "Rückwärts",
+                    "turn_left": "Nach links drehen",
+                    "turn_right": "Nach rechts drehen",
+                    "stop": "Stopp"
+                }
+            },
+            "timer": {
+                "name": "Timer",
+                "state": {
+                    "cancel": "Abbrechen",
+                    "1h": "1 Stunde",
+                    "3h": "3 Stunden",
+                    "6h": "6 Stunden"
+                }
+            },
+            "scene": {
+                "name": "Szene",
+                "state": {
+                    "night": "Nacht",
+                    "read": "Lesen",
+                    "work": "Arbeiten",
+                    "rest": "Entspannen",
+                    "grassland": "Wiese",
+                    "colorful": "Party",
+                    "gorgeous": "Prachtvoll",
+                    "dazzle": "Flackern"
+                }
+            },
+            "spray_mode": {
+                "name": "Sprühmodus",
+                "state": {
+                    "small": "Niedrig",
+                    "large": "Hoch"
+                }
+            },
+            "work_mode": {
+                "name": "Betriebsmodus",
+                "state": {
+                    "standby": "Bereitschaft",
+                    "random": "Zufällig",
+                    "smart": "Smart",
+                    "spot": "Punktuell",
+                    "goto_charge": "Zur Ladestation"
+                }
+            },
+            "stair_mode": {
+                "name": "Modus",
+                "state": {
+                    "auto": "Automatisch",
+                    "on": "Ein",
+                    "off": "Aus"
+                }
+            },
+            "auto_effect": {
+                "name": "Auto-Effekt",
+                "state": {
+                    "full": "Voll",
+                    "gradual": "Allmählich",
+                    "following": "Folgend",
+                    "flowing": "Fließend"
+                }
+            },
+            "heater_mode": {
+                "name": "Heizmodus",
+                "state": {
+                    "smart": "Smart",
+                    "auto": "Auto"
+                }
+            },
+            "heater_level": {
+                "name": "Heizstufe",
+                "state": {
+                    "1": "1",
+                    "2": "2",
+                    "3": "3",
+                    "4": "4",
+                    "5": "5"
+                }
             }
         },
         "sensor": {
@@ -156,8 +407,19 @@
                 "state": {
                     "wrong_finger": "Falscher Fingerabdruck",
                     "wrong_password": "Falsches Passwort",
+                    "wrong_card": "Falsche Karte",
+                    "wrong_face": "Falsches Gesicht",
+                    "tongue_bad": "Riegel klemmt",
+                    "too_hot": "Hohe Temperatur",
+                    "unclosed_time": "Tür offen gelassen",
+                    "tongue_not_out": "Riegel nicht ausgefahren",
+                    "pry": "Sabotage",
+                    "key_in": "Schlüssel eingesteckt",
                     "low_battery": "Niedriger Batteriestatus",
-                    "power_off": "Ausgeschaltet"
+                    "power_off": "Ausgeschaltet",
+                    "shock": "Vibration",
+                    "defense": "Alarm scharfgeschaltet",
+                    "wrong_unlock": "Falsche Entsperrung"
                 }
             },
             "power_off": {
@@ -169,6 +431,8 @@
             "battery_charging": {
                 "name": "Batterieladung",
                 "state": {
+                    "none": "Lädt nicht",
+                    "charge_done": "Geladen",
                     "charged": "Geladen",
                     "charging": "Lädt",
                     "not_charging": "Lädt nicht"
@@ -220,7 +484,32 @@
                 "name": "Bodenfeuchtigkeit"
             },
             "work_state": {
-                "name": "Betriebszustand"
+                "name": "Betriebszustand",
+                "state": {
+                    "auto": "Auto",
+                    "manual": "Manuell",
+                    "idle": "Inaktiv"
+                }
+            },
+            "work_state_z1": {
+                "name": "Betriebszustand - Zone 1",
+                "state": {
+                    "auto": "Auto",
+                    "manual": "Manuell",
+                    "idle": "Inaktiv",
+                    "working": "In Betrieb",
+                    "rain_delay": "Regenverzögerung"
+                }
+            },
+            "work_state_z2": {
+                "name": "Betriebszustand - Zone 2",
+                "state": {
+                    "auto": "Auto",
+                    "manual": "Manuell",
+                    "idle": "Inaktiv",
+                    "working": "In Betrieb",
+                    "rain_delay": "Regenverzögerung"
+                }
             },
             "residual_electricity": {
                 "name": "Batterie"
@@ -233,6 +522,12 @@
             },
             "time_left": {
                 "name": "Verbleibende Bewässerungszeit"
+            },
+            "time_left_z1": {
+                "name": "Verbleibende Bewässerungszeit - Zone 1"
+            },
+            "time_left_z2": {
+                "name": "Verbleibende Bewässerungszeit - Zone 2"
             },
             "total_usage_after_reset": {
                 "name": "Gesamtverbrauch nach Zurücksetzen"
@@ -267,6 +562,15 @@
             "unlock_fingerprint": {
                 "name": "Zuletzt verwendeter Fingerabdruck"
             },
+            "unlock_temporary": {
+                "name": "Zuletzt verwendetes temporäres Passwort"
+            },
+            "unlock_voice_remote": {
+                "name": "Zuletzt verwendete Remote-Sprachsteuerung"
+            },
+            "unlock_phone_remote": {
+                "name": "Zuletzt verwendetes Remote-Telefon"
+            },
             "unlock_card": {
                 "name": "Zuletzt verwendete Karte"
             },
@@ -290,9 +594,102 @@
             },
             "unlock_temp_pwd": {
                 "name": "Zuletzt verwendetes temporäres Passwort"
+            },
+            "key_tone": {
+                "name": "Tastenton"
+            },
+            "time_remaining": {
+                "name": "Restzeit"
+            },
+            "activity": {
+                "name": "Aktivität",
+                "state": {
+                    "standby": "Bereitschaft",
+                    "charging": "Lädt",
+                    "mowing": "Mäht",
+                    "paused": "Pausiert",
+                    "park": "Fährt zur Ladestation",
+                    "updata": "Aktualisiert",
+                    "fixed_mowing": "Punktmähen",
+                    "error": "Fehler",
+                    "self_test": "Selbsttest",
+                    "charging_with_task_suspend": "Lädt, Auftrag unterbrochen",
+                    "emergency": "Not-Aus",
+                    "locked": "Gesperrt",
+                    "edge": "Kantenmähen"
+                }
+            },
+            "machine_warning": {
+                "name": "Warnung",
+                "state": {
+                    "mower_lean": "Geneigt",
+                    "mower_steep": "An einem steilen Hang",
+                    "rain_park": "Fährt zur Ladestation wegen Regen",
+                    "battery_not_enough": "Akku schwach, lädt bald",
+                    "no_loop_signal": "Kein Begrenzungssignal",
+                    "close_topcover": "Abdeckung schließen",
+                    "mower_in_station": "Mäher von der Ladestation nehmen",
+                    "mower_out_station": "Mäher auf die Ladestation stellen",
+                    "place_inside": "Mäher innerhalb der Begrenzung platzieren",
+                    "fixed_end": "Punktmähen beendet",
+                    "charging_disconnect": "Laden instabil, Kontakte prüfen",
+                    "charging_pause": "Laden unterbrochen, Ladestation prüfen",
+                    "work_interrupt": "Arbeit unterbrochen, Auftrag neu starten",
+                    "fixed_mowing_interupt": "Auftrag beendet, Umgebung prüfen",
+                    "turn_on_button": "Physischen Schalter einschalten",
+                    "press_start_key": "Starttaste drücken",
+                    "timeset_30min": "Zeitplan überschreitet 30 Minuten",
+                    "timeset_unlegal": "Zeitplan ist ungültig",
+                    "chargr_current_low": "Ladestrom niedrig",
+                    "rain_out_station": "Weicht Regen aus",
+                    "updata_fail": "Aktualisierung fehlgeschlagen",
+                    "continue_tooltip": "Auftrag fortsetzen",
+                    "mower_emergency": "Not-Aus",
+                    "mower_ui_locked": "Bildschirm gesperrt",
+                    "discharge_error": "Entladung fehlerhaft",
+                    "charge_temp_error": "Akkutemperatur fehlerhaft",
+                    "hedgehog": "Igelschutz aktiv",
+                    "ntc": "Temperatursensor fehlerhaft"
+                }
+            },
+            "firmware_version": {
+                "name": "Firmware-Version"
+            },
+            "error_log": {
+                "name": "Fehlerprotokoll"
+            },
+            "work_log": {
+                "name": "Arbeitsprotokoll"
+            },
+            "schedule": {
+                "name": "Zeitplan"
+            },
+            "zones": {
+                "name": "Zonen"
+            },
+            "probe_1_temperature": {
+                "name": "Temperatur Fühler 1"
+            },
+            "probe_2_temperature": {
+                "name": "Temperatur Fühler 2"
+            },
+            "heat_exchanger_temperature": {
+                "name": "Wärmetauschertemperatur"
+            },
+            "heater_work_state": {
+                "name": "Heizungsstatus",
+                "state": {
+                    "heating": "Heizen"
+                }
             }
         },
         "switch": {
+            "automatic_lock": {
+                "name": "Automatische Sperre"
+            },
+            "free_passage_mode": {
+                "name": "Durchgangsmodus"
+            },
             "antifreeze": {
                 "name": "Frostschutz"
             },
@@ -349,6 +746,30 @@
             },
             "window_check": {
                 "name": "Fensterprüfung"
+            },
+            "window_cleaner_switch": {
+                "name": "Reinigung"
+            },
+            "water_auto": {
+                "name": "Automatisches Sprühen"
+            },
+            "switch_spray": {
+                "name": "Sprühen"
+            },
+            "rain_mode": {
+                "name": "Regenmodus"
+            },
+            "hedgehog_protection": {
+                "name": "Igelschutz"
+            },
+            "backward_blade_stop": {
+                "name": "Messerstopp bei Rückwärtsfahrt"
+            },
+            "switch_go": {
+                "name": "Mähschalter"
+            },
+            "rain_delay": {
+                "name": "Regenverzögerung"
             }
         },
         "text": {
@@ -359,6 +780,9 @@
         "vacuum": {
             "vacuum": {
                 "name": "Fensterreiniger"
+            },
+            "clean_time": {
+                "name": "Reinigungszeit"
             }
         }
     },
@@ -366,7 +790,24 @@
         "error": {
             "device_not_registered": "Gerät ist nicht in der Tuya-Cloud registriert",
             "invalid_auth": "Ungültige Authentifizierung",
-            "login_error": "Anmeldefehler ({code}): {msg}"
+            "mobile_account_locked": "Das Tuya-Konto ist vorübergehend gesperrt",
+            "mobile_captcha_required": "Tuya verlangt ein interaktives Captcha. Gib die Gerätezugangsdaten manuell ein.",
+            "mobile_credentials_required": "Die automatische Ermittlung der Zugangsdaten ist fehlgeschlagen. Gib die Gerätezugangsdaten manuell ein.",
+            "mobile_device_not_found": "Das ausgewählte Gerät wurde im Konto der mobilen Anwendung nicht gefunden",
+            "mobile_endpoint_unsupported": "Die ausgewählte mobile Anwendung unterstützt die Passwortanmeldung nicht mehr. Gib die Gerätezugangsdaten manuell ein.",
+            "mobile_identity_mismatch": "Die mobilen Zugangsdaten stimmen nicht mit dem von Tuya IoT zurückgegebenen Gerät überein",
+            "mobile_invalid_auth": "Das Konto oder Passwort der mobilen Anwendung wurde abgelehnt",
+            "mobile_invalid_credentials": "Die mobile Anwendung hat unvollständige oder ungültige Geräteschlüssel zurückgegeben",
+            "mobile_mfa_required": "Tuya verlangt eine Mehrfaktor-Authentifizierung. Gib die Gerätezugangsdaten manuell ein.",
+            "mobile_profile_expired": "Das integrierte Profil der mobilen Anwendung wird von Tuya nicht mehr akzeptiert",
+            "mobile_transport_error": "Der mobile Tuya-Dienst ist nicht erreichbar",
+            "login_error": "Anmeldefehler ({code}): {msg}",
+            "invalid_uuid": "UUID sieht ungültig aus",
+            "invalid_local_key": "Local Key sieht ungültig aus (mindestens 6 Zeichen)",
+            "invalid_device_id": "Device ID ist erforderlich",
+            "invalid_product_id": "Product ID ist erforderlich",
+            "invalid_category": "Kategorie ist erforderlich",
+            "invalid_ble_unlock_check": "Ungültige BLE-Öffnungsprüfung"
         },
         "step": {
             "login": {
@@ -378,6 +819,43 @@
                     "username": "Konto"
                 },
                 "description": "Informationen zum Abrufen der Cloud-Anmeldeinformationen finden Sie in der Dokumentation zur Tuya-Integration unter {url}\n\nGeben Sie Ihre Tuya-Zugangsdaten ein."
+            },
+            "mobile_app": {
+                "title": "Mobile Anwendung",
+                "description": "Die Tuya-IoT-Cloud hat keinen Sicherheitsschlüssel zurückgegeben. Wähle das Anwendungskonto aus, dem dieses Gerät gehört, damit Home Assistant einmalig ein neues Schlüsselpaar abrufen kann.",
+                "data": {
+                    "mobile_app": "Anwendung"
+                }
+            },
+            "init": {
+                "title": "Tuya-BLE-Optionen",
+                "menu_options": {
+                    "login": "Zugangsdaten aus der Tuya-IoT-Cloud neu abrufen",
+                    "manual": "Zugangsdaten manuell bearbeiten",
+                    "settings": "Verbindungseinstellungen"
+                }
+            },
+            "manual": {
+                "title": "Manuelle Zugangsdaten",
+                "description": "Gespeicherte Zugangsdaten bearbeiten. Nach einem Neu-Koppeln in der Smart-Life-App hat das Gerät einen neuen Local Key.",
+                "data": {
+                    "uuid": "UUID (z. B. tuya2a3142…)",
+                    "local_key": "Local Key",
+                    "sec_key": "Security Key (nur neuere BLE-Geräte, optional)",
+                    "device_id": "Device ID",
+                    "product_id": "Product ID (z. B. neq16kgd)",
+                    "category": "Kategorie (z. B. szjqr für Fingerbots)",
+                    "device_name": "Gerätename (optional)",
+                    "ble_unlock_check": "BLE-Öffnungsprüfung (nur dappsdq4/tkbdvrzr, optional)"
+                }
+            },
+            "settings": {
+                "title": "Verbindungseinstellungen",
+                "description": "Verbindung halten: Die BLE-Verbindung bleibt dauerhaft offen (schnellste Reaktion, belegt einen aktiven Slot am Bluetooth-Adapter/-Proxy, höherer Batterieverbrauch). Aus: Verbindung nur bei Bedarf, Trennung nach der Leerlaufzeit (1–3 s Verzögerung pro Befehl).",
+                "data": {
+                    "keep_connection": "BLE-Verbindung dauerhaft halten",
+                    "idle_disconnect_delay": "Leerlaufzeit bis zur Trennung (Sekunden)"
+                }
             }
         }
     }
